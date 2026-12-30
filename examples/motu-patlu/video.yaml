@@ -407,6 +407,114 @@ compositions:
                 size: [18, 24]
                 style:
                   fill: "#ffe9a8"
+          - id: "tree0"
+            type: "group"
+            position: [0, 0]
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*180 + 420, 1440)"
+            children:
+              - id: "tree0t"
+                type: "rect"
+                position: [-4, 392]
+                size: [9, 42]
+                style:
+                  fill: "#6b4a2f"
+              - id: "tree0c1"
+                type: "circle"
+                anchor: "center"
+                position: [0, 372]
+                size: [52, 52]
+                style:
+                  fill: "#4d8a56"
+              - id: "tree0c2"
+                type: "circle"
+                anchor: "center"
+                position: [-18, 388]
+                size: [36, 36]
+                style:
+                  fill: "#5d9c66"
+              - id: "tree0c3"
+                type: "circle"
+                anchor: "center"
+                position: [19, 390]
+                size: [34, 34]
+                style:
+                  fill: "#3f7d4b"
+          - id: "tree1"
+            type: "group"
+            position: [0, 0]
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*180 + 900, 1440)"
+            children:
+              - id: "tree1t"
+                type: "rect"
+                position: [-4, 392]
+                size: [9, 42]
+                style:
+                  fill: "#6b4a2f"
+              - id: "tree1c1"
+                type: "circle"
+                anchor: "center"
+                position: [0, 372]
+                size: [52, 52]
+                style:
+                  fill: "#4d8a56"
+              - id: "tree1c2"
+                type: "circle"
+                anchor: "center"
+                position: [-18, 388]
+                size: [36, 36]
+                style:
+                  fill: "#5d9c66"
+              - id: "tree1c3"
+                type: "circle"
+                anchor: "center"
+                position: [19, 390]
+                size: [34, 34]
+                style:
+                  fill: "#3f7d4b"
+          - id: "tree2"
+            type: "group"
+            position: [0, 0]
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*180 + 1380, 1440)"
+            children:
+              - id: "tree2t"
+                type: "rect"
+                position: [-4, 392]
+                size: [9, 42]
+                style:
+                  fill: "#6b4a2f"
+              - id: "tree2c1"
+                type: "circle"
+                anchor: "center"
+                position: [0, 372]
+                size: [52, 52]
+                style:
+                  fill: "#4d8a56"
+              - id: "tree2c2"
+                type: "circle"
+                anchor: "center"
+                position: [-18, 388]
+                size: [36, 36]
+                style:
+                  fill: "#5d9c66"
+              - id: "tree2c3"
+                type: "circle"
+                anchor: "center"
+                position: [19, 390]
+                size: [34, 34]
+                style:
+                  fill: "#3f7d4b"
       - id: "ground"
         objects:
           - id: "ground_band"
@@ -639,7 +747,7 @@ compositions:
             children:
               - id: "p_arm_far"
                 type: "group"
-                position: [-6, -88]
+                position: [-6, -92]
                 anchor: "top-center"
                 animations:
                   - property: "rotation"
@@ -656,8 +764,8 @@ compositions:
                         - 42
                     size: [0, 42]
                     style:
-                      stroke: "#f7d774"
-                      stroke_width: 7
+                      stroke: "#d8d84a"
+                      stroke_width: 8
                       cap: "round"
                   - id: "p_arm_far_fore"
                     type: "group"
@@ -678,8 +786,8 @@ compositions:
                             - 40
                         size: [0, 40]
                         style:
-                          stroke: "#eec39e"
-                          stroke_width: 6
+                          stroke: "#f2b98a"
+                          stroke_width: 7
                           cap: "round"
                       - id: "p_arm_far_hand"
                         type: "circle"
@@ -687,7 +795,7 @@ compositions:
                         position: [0, 42]
                         size: [9, 9]
                         style:
-                          fill: "#eec39e"
+                          fill: "#f2b98a"
               - id: "p_torso"
                 type: "group"
                 position: [0, 0]
@@ -716,7 +824,7 @@ compositions:
                             - 58
                         size: [0, 58]
                         style:
-                          stroke: "#4a6fa5"
+                          stroke: "#e89b5a"
                           stroke_width: 9
                           cap: "round"
                       - id: "p_leg_far_shin"
@@ -738,7 +846,7 @@ compositions:
                                 - 56
                             size: [0, 56]
                             style:
-                              stroke: "#4a6fa5"
+                              stroke: "#e89b5a"
                               stroke_width: 8
                               cap: "round"
                           - id: "p_leg_far_foot"
@@ -756,29 +864,42 @@ compositions:
                                 vertices:
                                   - - 0
                                     - 0
-                                  - - 17
+                                  - - 18
                                     - 3
-                                size: [17, 3]
+                                size: [18, 3]
                                 style:
-                                  stroke: "#6b4a2b"
-                                  stroke_width: 8
+                                  stroke: "#1c1c22"
+                                  stroke_width: 10
                                   cap: "round"
-                  - id: "p_shirt"
+                  - id: "p_kurta"
                     type: "rounded-rect"
-                    position: [-12, -98]
-                    size: [25, 102]
-                    corner_radius: 10
+                    position: [-14, -106]
+                    size: [28, 118]
+                    corner_radius: 12
                     style:
-                      fill: "#f7d774"
-                  - id: "p_collar"
-                    type: "rect"
-                    position: [-11, -98]
-                    size: [23, 12]
+                      gradient:
+                        type: "linear"
+                        from: [0, 0]
+                        to: [28, 118]
+                        stops:
+                          - offset: 0.0
+                            color: "#e6e35c"
+                          - offset: 1.0
+                            color: "#b7c23e"
+                  - id: "p_slit"
+                    type: "line"
+                    vertices:
+                      - - 9
+                        - -16
+                      - - 11
+                        - 8
+                    size: [2, 24]
                     style:
-                      fill: "#eec95e"
+                      stroke: "#93a032"
+                      stroke_width: 2.5
                   - id: "p_head_g"
                     type: "group"
-                    position: [2, -96]
+                    position: [2, -98]
                     animations:
                       - property: "rotation"
                         start: "0s"
@@ -787,81 +908,175 @@ compositions:
                     children:
                       - id: "p_neck"
                         type: "rect"
-                        position: [-4, -16]
-                        size: [9, 20]
+                        position: [-4, -18]
+                        size: [10, 22]
                         style:
-                          fill: "#eec39e"
+                          fill: "#e8a878"
                       - id: "p_head"
                         type: "ellipse"
                         anchor: "center"
-                        position: [3, -34]
-                        size: [32, 46]
+                        position: [3, -36]
+                        size: [36, 54]
                         style:
-                          fill: "#eec39e"
+                          gradient:
+                            type: "radial"
+                            center:
+                              - "38%"
+                              - "34%"
+                            radius: "72%"
+                            stops:
+                              - offset: 0.0
+                                color: "#ffd9b3"
+                              - offset: 0.55
+                                color: "#f2b98a"
+                              - offset: 1.0
+                                color: "#df9c68"
+                      - id: "p_ear"
+                        type: "circle"
+                        anchor: "center"
+                        position: [-9, -33]
+                        size: [11, 13]
+                        style:
+                          fill: "#e8a878"
+                      - id: "p_cheek"
+                        type: "ellipse"
+                        anchor: "center"
+                        position: [13, -24]
+                        size: [12, 8]
+                        style:
+                          fill: "rgba(255,120,90,0.28)"
                       - id: "p_nose"
                         type: "ellipse"
                         anchor: "center"
-                        position: [19, -31]
-                        size: [17, 8]
-                        rotation: 24
+                        position: [21, -32]
+                        size: [18, 9]
+                        rotation: 22
                         style:
-                          fill: "#dda87c"
-                      - id: "p_eye"
+                          fill: "#eda06e"
+                      - id: "p_eye1_w"
                         type: "circle"
                         anchor: "center"
-                        position: [12, -39]
-                        size: [5, 5]
+                        position: [11, -41]
+                        size: [14, 14]
                         style:
-                          fill: "#26303f"
-                      - id: "p_glass"
+                          fill: "#ffffff"
+                      - id: "p_eye1_i"
                         type: "circle"
                         anchor: "center"
-                        position: [12, -39]
-                        size: [15, 15]
+                        position: [13.45, -41]
+                        size: [8.049999999999999, 8.049999999999999]
                         style:
-                          stroke: "#26303f"
-                          stroke_width: 2
+                          fill: "#3a6fd8"
+                      - id: "p_eye1_p"
+                        type: "circle"
+                        anchor: "center"
+                        position: [14.15, -41]
+                        size: [4.2, 4.2]
+                        style:
+                          fill: "#14181f"
+                      - id: "p_eye1_h"
+                        type: "circle"
+                        anchor: "center"
+                        position: [15.34, -43.1]
+                        size: [2.4499999999999997, 2.4499999999999997]
+                        style:
+                          fill: "#ffffff"
+                      - id: "p_eye2_w"
+                        type: "circle"
+                        anchor: "center"
+                        position: [24, -40]
+                        size: [13.0, 13.0]
+                        style:
+                          fill: "#ffffff"
+                      - id: "p_eye2_i"
+                        type: "circle"
+                        anchor: "center"
+                        position: [26.275, -40]
+                        size: [7.475, 7.475]
+                        style:
+                          fill: "#3a6fd8"
+                      - id: "p_eye2_p"
+                        type: "circle"
+                        anchor: "center"
+                        position: [26.925, -40]
+                        size: [3.9, 3.9]
+                        style:
+                          fill: "#14181f"
+                      - id: "p_eye2_h"
+                        type: "circle"
+                        anchor: "center"
+                        position: [28.03, -41.95]
+                        size: [2.275, 2.275]
+                        style:
+                          fill: "#ffffff"
+                      - id: "p_glass1"
+                        type: "circle"
+                        anchor: "center"
+                        position: [11, -41]
+                        size: [19, 19]
+                        style:
+                          stroke: "#8a4a38"
+                          stroke_width: 2.5
+                      - id: "p_glass2"
+                        type: "circle"
+                        anchor: "center"
+                        position: [24, -40]
+                        size: [17, 17]
+                        style:
+                          stroke: "#8a4a38"
+                          stroke_width: 2.5
+                      - id: "p_bridge"
+                        type: "line"
+                        vertices:
+                          - - 16
+                            - -43
+                          - - 20
+                            - -43
+                        size: [4, 0]
+                        style:
+                          stroke: "#8a4a38"
+                          stroke_width: 2.5
                       - id: "p_temple"
                         type: "line"
                         vertices:
                           - - 3
-                            - -42
-                          - - -8
                             - -44
-                        size: [11, 2]
+                          - - -10
+                            - -42
+                        size: [13, 2]
                         style:
-                          stroke: "#26303f"
-                          stroke_width: 2
-                      - id: "p_mouth"
-                        type: "ellipse"
-                        anchor: "center"
-                        position: [13, -19]
-                        size: [12, 5]
-                        rotation: 10
-                        style:
-                          fill: "#8a5a44"
-                      - id: "p_hair1"
-                        type: "circle"
-                        anchor: "center"
-                        position: [-11, -48]
-                        size: [9, 8]
+                          stroke: "#8a4a38"
+                          stroke_width: 2.5
+                      - id: "p_brow1"
+                        type: "rounded-rect"
+                        position: [3, -54]
+                        size: [13, 4]
+                        corner_radius: 2
+                        rotation: -10
                         style:
                           fill: "#26303f"
-                      - id: "p_hair2"
-                        type: "circle"
-                        anchor: "center"
-                        position: [-13, -38]
-                        size: [8, 11]
+                      - id: "p_brow2"
+                        type: "rounded-rect"
+                        position: [17, -53]
+                        size: [12, 4]
+                        corner_radius: 2
+                        rotation: -6
                         style:
                           fill: "#26303f"
+                      - id: "p_smile"
+                        type: "path"
+                        path: "M9 -20 Q17 -14 26 -19"
+                        style:
+                          stroke: "#8a5a44"
+                          stroke_width: 2.5
                       - id: "p_shine"
                         type: "ellipse"
                         anchor: "center"
-                        position: [-4, -50]
-                        size: [15, 8]
+                        position: [-5, -56]
+                        size: [17, 9]
                         rotation: -20
                         style:
-                          fill: "rgba(255,255,255,0.4)"
+                          fill: "rgba(255,255,255,0.45)"
               - id: "p_leg_near"
                 type: "group"
                 position: [-2, 3]
@@ -881,7 +1096,7 @@ compositions:
                         - 58
                     size: [0, 58]
                     style:
-                      stroke: "#4a6fa5"
+                      stroke: "#e89b5a"
                       stroke_width: 9
                       cap: "round"
                   - id: "p_leg_near_shin"
@@ -903,7 +1118,7 @@ compositions:
                             - 56
                         size: [0, 56]
                         style:
-                          stroke: "#4a6fa5"
+                          stroke: "#e89b5a"
                           stroke_width: 8
                           cap: "round"
                       - id: "p_leg_near_foot"
@@ -921,16 +1136,16 @@ compositions:
                             vertices:
                               - - 0
                                 - 0
-                              - - 17
+                              - - 18
                                 - 3
-                            size: [17, 3]
+                            size: [18, 3]
                             style:
-                              stroke: "#6b4a2b"
-                              stroke_width: 8
+                              stroke: "#1c1c22"
+                              stroke_width: 10
                               cap: "round"
               - id: "p_arm_near"
                 type: "group"
-                position: [6, -90]
+                position: [6, -94]
                 anchor: "top-center"
                 animations:
                   - property: "rotation"
@@ -947,8 +1162,8 @@ compositions:
                         - 42
                     size: [0, 42]
                     style:
-                      stroke: "#f7d774"
-                      stroke_width: 7
+                      stroke: "#d8d84a"
+                      stroke_width: 8
                       cap: "round"
                   - id: "p_arm_near_fore"
                     type: "group"
@@ -969,8 +1184,8 @@ compositions:
                             - 40
                         size: [0, 40]
                         style:
-                          stroke: "#eec39e"
-                          stroke_width: 6
+                          stroke: "#f2b98a"
+                          stroke_width: 7
                           cap: "round"
                       - id: "p_arm_near_hand"
                         type: "circle"
@@ -978,11 +1193,10 @@ compositions:
                         position: [0, 42]
                         size: [9, 9]
                         style:
-                          fill: "#eec39e"
+                          fill: "#f2b98a"
           - id: "motu"
             type: "group"
             position: [330, 336]
-            anchor: "top-left"
             animations:
               - property: "y"
                 start: "0s"
@@ -995,7 +1209,7 @@ compositions:
             children:
               - id: "m_arm_far"
                 type: "group"
-                position: [-14, -74]
+                position: [-16, -76]
                 anchor: "top-center"
                 animations:
                   - property: "rotation"
@@ -1012,8 +1226,8 @@ compositions:
                         - 36
                     size: [0, 36]
                     style:
-                      stroke: "#e86a92"
-                      stroke_width: 13
+                      stroke: "#d92c2c"
+                      stroke_width: 14
                       cap: "round"
                   - id: "m_arm_far_fore"
                     type: "group"
@@ -1034,8 +1248,8 @@ compositions:
                             - 34
                         size: [0, 34]
                         style:
-                          stroke: "#e8b28a"
-                          stroke_width: 12
+                          stroke: "#d92c2c"
+                          stroke_width: 13
                           cap: "round"
                       - id: "m_arm_far_hand"
                         type: "circle"
@@ -1043,7 +1257,7 @@ compositions:
                         position: [0, 36]
                         size: [13, 13]
                         style:
-                          fill: "#e8b28a"
+                          fill: "#f2b98a"
               - id: "m_torso"
                 type: "group"
                 position: [0, 0]
@@ -1072,8 +1286,8 @@ compositions:
                             - 44
                         size: [0, 44]
                         style:
-                          stroke: "#f3ead8"
-                          stroke_width: 17
+                          stroke: "#f2c94c"
+                          stroke_width: 18
                           cap: "round"
                       - id: "m_leg_far_shin"
                         type: "group"
@@ -1094,8 +1308,8 @@ compositions:
                                 - 42
                             size: [0, 42]
                             style:
-                              stroke: "#f3ead8"
-                              stroke_width: 16
+                              stroke: "#f2c94c"
+                              stroke_width: 17
                               cap: "round"
                           - id: "m_leg_far_foot"
                             type: "group"
@@ -1112,145 +1326,230 @@ compositions:
                                 vertices:
                                   - - 0
                                     - 0
-                                  - - 17
+                                  - - 19
                                     - 3
-                                size: [17, 3]
+                                size: [19, 3]
                                 style:
-                                  stroke: "#8a5a33"
-                                  stroke_width: 10
+                                  stroke: "#1c1c22"
+                                  stroke_width: 11
                                   cap: "round"
                   - id: "m_kurta"
                     type: "rounded-rect"
-                    position: [-31, -92]
-                    size: [62, 98]
-                    corner_radius: 24
+                    position: [-37, -98]
+                    size: [74, 106]
+                    corner_radius: 30
                     style:
-                      fill: "#f6f1e7"
-                  - id: "m_vest"
-                    type: "rounded-rect"
-                    position: [-32, -92]
-                    size: [64, 62]
-                    corner_radius: 22
-                    style:
-                      fill: "#e86a92"
-                  - id: "m_belly"
+                      gradient:
+                        type: "linear"
+                        from: [0, 0]
+                        to: [0, 106]
+                        stops:
+                          - offset: 0.0
+                            color: "#ef4438"
+                          - offset: 1.0
+                            color: "#c62f31"
+                  - id: "m_belly_shade"
                     type: "ellipse"
                     anchor: "center"
-                    position: [16, -36]
-                    size: [40, 46]
+                    position: [10, -28]
+                    size: [58, 34]
                     style:
-                      fill: "#ef7fa5"
+                      fill: "rgba(255,120,95,0.5)"
                     animations:
                       - property: "scale"
                         start: "0s"
                         duration: "8s"
-                        expression: "1 + 0.055*sin(time*12.566 - 1.3)"
-                      - property: "y"
-                        start: "0s"
-                        duration: "8s"
-                        expression: "-36 + 2.6*sin(time*12.566 - 1.3)"
-                  - id: "m_btn1"
+                        expression: "1 + 0.05*sin(time*12.566 - 1.3)"
+                  - id: "m_belly_shadow"
+                    type: "ellipse"
+                    anchor: "center"
+                    position: [2, -4]
+                    size: [60, 18]
+                    style:
+                      fill: "rgba(120,20,20,0.28)"
+                  - id: "m_vest"
+                    type: "path"
+                    path: "M2 -96 L32 -96 L38 -38 L10 -30 Z"
+                    style:
+                      fill: "#232c4f"
+                  - id: "m_vest_edge"
+                    type: "path"
+                    path: "M2 -96 L10 -94 L16 -34 L10 -30 Z"
+                    style:
+                      fill: "#31406e"
+                  - id: "m_btn"
                     type: "circle"
                     anchor: "center"
-                    position: [20, -58]
-                    size: [6, 6]
+                    position: [22, -66]
+                    size: [7, 7]
                     style:
-                      fill: "#7a2b47"
-                  - id: "m_btn2"
-                    type: "circle"
-                    anchor: "center"
-                    position: [23, -44]
-                    size: [6, 6]
-                    style:
-                      fill: "#7a2b47"
+                      fill: "#f8fafc"
                   - id: "motu_head_g"
                     type: "group"
-                    position: [4, -86]
+                    position: [4, -88]
                     animations:
                       - property: "rotation"
                         start: "0s"
                         duration: "8s"
                         expression: "-5 - 2*sin(time*6.28318 + 0 + 0.5)"
                     children:
+                      - id: "m_tuft"
+                        type: "path"
+                        path: "M -20 -40 L -40 -48 L -33 -32 L -46 -34 L -35 -20 L -24 -26 Z"
+                        style:
+                          fill: "#26303f"
                       - id: "m_neck"
                         type: "rect"
-                        position: [-7, -4]
-                        size: [15, 16]
+                        position: [-8, -6]
+                        size: [17, 18]
                         style:
-                          fill: "#e8b28a"
+                          fill: "#e8a878"
                       - id: "m_head"
                         type: "circle"
                         anchor: "center"
                         position: [3, -26]
-                        size: [52, 52]
+                        size: [54, 54]
                         style:
-                          fill: "#e8b28a"
+                          gradient:
+                            type: "radial"
+                            center:
+                              - "38%"
+                              - "34%"
+                            radius: "72%"
+                            stops:
+                              - offset: 0.0
+                                color: "#ffd9b3"
+                              - offset: 0.55
+                                color: "#f2b98a"
+                              - offset: 1.0
+                                color: "#df9c68"
+                      - id: "m_ear"
+                        type: "circle"
+                        anchor: "center"
+                        position: [-8, -22]
+                        size: [12, 12]
+                        style:
+                          fill: "#e8a878"
+                      - id: "m_cheek"
+                        type: "ellipse"
+                        anchor: "center"
+                        position: [16, -14]
+                        size: [15, 10]
+                        style:
+                          fill: "rgba(255,110,90,0.32)"
                       - id: "m_nose"
                         type: "circle"
                         anchor: "center"
-                        position: [26, -22]
-                        size: [13, 13]
+                        position: [27, -21]
+                        size: [14, 13]
                         style:
-                          fill: "#dda87c"
-                      - id: "m_eye"
+                          fill: "#eda06e"
+                      - id: "m_nostril"
                         type: "circle"
                         anchor: "center"
-                        position: [18, -31]
-                        size: [6, 6]
+                        position: [31, -18]
+                        size: [4, 3]
                         style:
-                          fill: "#26303f"
-                      - id: "m_brow"
-                        type: "rect"
-                        position: [10, -39]
-                        size: [14, 4]
-                        rotation: -12
-                        style:
-                          fill: "#26303f"
-                      - id: "m_mo1"
-                        type: "ellipse"
+                          fill: "#b97a4e"
+                      - id: "m_eye1_w"
+                        type: "circle"
                         anchor: "center"
-                        position: [17, -13]
-                        size: [27, 9]
+                        position: [14, -31]
+                        size: [15.0, 15.0]
+                        style:
+                          fill: "#ffffff"
+                      - id: "m_eye1_i"
+                        type: "circle"
+                        anchor: "center"
+                        position: [16.625, -31]
+                        size: [8.625, 8.625]
+                        style:
+                          fill: "#3a6fd8"
+                      - id: "m_eye1_p"
+                        type: "circle"
+                        anchor: "center"
+                        position: [17.375, -31]
+                        size: [4.5, 4.5]
+                        style:
+                          fill: "#14181f"
+                      - id: "m_eye1_h"
+                        type: "circle"
+                        anchor: "center"
+                        position: [18.65, -33.25]
+                        size: [2.625, 2.625]
+                        style:
+                          fill: "#ffffff"
+                      - id: "m_eye2_w"
+                        type: "circle"
+                        anchor: "center"
+                        position: [27, -30]
+                        size: [14, 14]
+                        style:
+                          fill: "#ffffff"
+                      - id: "m_eye2_i"
+                        type: "circle"
+                        anchor: "center"
+                        position: [29.45, -30]
+                        size: [8.049999999999999, 8.049999999999999]
+                        style:
+                          fill: "#3a6fd8"
+                      - id: "m_eye2_p"
+                        type: "circle"
+                        anchor: "center"
+                        position: [30.15, -30]
+                        size: [4.2, 4.2]
+                        style:
+                          fill: "#14181f"
+                      - id: "m_eye2_h"
+                        type: "circle"
+                        anchor: "center"
+                        position: [31.34, -32.1]
+                        size: [2.4499999999999997, 2.4499999999999997]
+                        style:
+                          fill: "#ffffff"
+                      - id: "m_brow1"
+                        type: "rounded-rect"
+                        position: [6, -42]
+                        size: [15, 5]
+                        corner_radius: 2
                         rotation: -14
                         style:
                           fill: "#26303f"
-                      - id: "m_mo2"
-                        type: "ellipse"
-                        anchor: "center"
-                        position: [24, -10]
-                        size: [20, 8]
-                        rotation: 16
+                      - id: "m_brow2"
+                        type: "rounded-rect"
+                        position: [20, -41]
+                        size: [14, 5]
+                        corner_radius: 2
+                        rotation: -8
                         style:
                           fill: "#26303f"
-                      - id: "m_tuft1"
+                      - id: "m_mo"
+                        type: "path"
+                        path: "M2 -16 Q13 -24 24 -18 Q33 -13 28 -8 Q19 -4 10 -8 Q2 -11 2 -16 Z"
+                        style:
+                          fill: "#1e242e"
+                      - id: "m_moc1"
                         type: "circle"
                         anchor: "center"
-                        position: [-14, -44]
-                        size: [11, 9]
+                        position: [4, -15]
+                        size: [7, 7]
                         style:
-                          fill: "#26303f"
-                      - id: "m_tuft2"
+                          fill: "#1e242e"
+                      - id: "m_moc2"
                         type: "circle"
                         anchor: "center"
-                        position: [-5, -49]
-                        size: [12, 10]
+                        position: [29, -12]
+                        size: [7, 7]
                         style:
-                          fill: "#26303f"
-                      - id: "m_tuft3"
-                        type: "circle"
-                        anchor: "center"
-                        position: [-20, -36]
-                        size: [9, 12]
-                        style:
-                          fill: "#26303f"
+                          fill: "#1e242e"
                       - id: "m_shine"
                         type: "ellipse"
                         anchor: "center"
-                        position: [-6, -38]
-                        size: [18, 9]
+                        position: [-7, -42]
+                        size: [20, 10]
                         rotation: -24
                         style:
-                          fill: "rgba(255,255,255,0.35)"
+                          fill: "rgba(255,255,255,0.4)"
               - id: "m_leg_near"
                 type: "group"
                 position: [-4, 3]
@@ -1270,8 +1569,8 @@ compositions:
                         - 44
                     size: [0, 44]
                     style:
-                      stroke: "#f3ead8"
-                      stroke_width: 17
+                      stroke: "#f2c94c"
+                      stroke_width: 18
                       cap: "round"
                   - id: "m_leg_near_shin"
                     type: "group"
@@ -1292,8 +1591,8 @@ compositions:
                             - 42
                         size: [0, 42]
                         style:
-                          stroke: "#f3ead8"
-                          stroke_width: 16
+                          stroke: "#f2c94c"
+                          stroke_width: 17
                           cap: "round"
                       - id: "m_leg_near_foot"
                         type: "group"
@@ -1310,16 +1609,16 @@ compositions:
                             vertices:
                               - - 0
                                 - 0
-                              - - 17
+                              - - 19
                                 - 3
-                            size: [17, 3]
+                            size: [19, 3]
                             style:
-                              stroke: "#8a5a33"
-                              stroke_width: 10
+                              stroke: "#1c1c22"
+                              stroke_width: 11
                               cap: "round"
               - id: "m_arm_near"
                 type: "group"
-                position: [13, -76]
+                position: [15, -78]
                 anchor: "top-center"
                 animations:
                   - property: "rotation"
@@ -1336,8 +1635,8 @@ compositions:
                         - 36
                     size: [0, 36]
                     style:
-                      stroke: "#e86a92"
-                      stroke_width: 13
+                      stroke: "#d92c2c"
+                      stroke_width: 14
                       cap: "round"
                   - id: "m_arm_near_fore"
                     type: "group"
@@ -1358,8 +1657,8 @@ compositions:
                             - 34
                         size: [0, 34]
                         style:
-                          stroke: "#e8b28a"
-                          stroke_width: 12
+                          stroke: "#d92c2c"
+                          stroke_width: 13
                           cap: "round"
                       - id: "m_arm_near_hand"
                         type: "circle"
@@ -1367,7 +1666,7 @@ compositions:
                         position: [0, 36]
                         size: [13, 13]
                         style:
-                          fill: "#e8b28a"
+                          fill: "#f2b98a"
       - id: "hud"
         objects:
           - id: "title"

@@ -1,6 +1,6 @@
 import json
 
-W = "6.28318"  # 1 full gait cycle (2 steps) per second -> seamless loops
+W = "6.28318"
 
 def flow(v):
     if isinstance(v, str): return json.dumps(v)
@@ -61,87 +61,113 @@ def leg(gid, x, phase, cfg):
             "children": [line_obj(gid + "_thigh_line", L1, cfg["leg_w"], cfg["pants"]), shin]}
 
 def arm(gid, x, y, phase, cfg):
+    fore_col = cfg.get("fore", cfg["skin"])
     fore = {"id": gid + "_fore", "type": "group", "position": [0, cfg["arm1"]], "anchor": "top-center",
             "animations": [anim("rotation", f"{-cfg['elbow']} + 8*sin(time*{W} + {phase} + 0.7)")],
-            "children": [line_obj(gid + "_fore_line", cfg["arm2"], cfg["arm_w"] - 1, cfg["skin"]),
+            "children": [line_obj(gid + "_fore_line", cfg["arm2"], cfg["arm_w"] - 1, fore_col),
                          {"id": gid + "_hand", "type": "circle", "anchor": "center", "position": [0, cfg["arm2"] + 2],
                           "size": [cfg["hand"], cfg["hand"]], "style": {"fill": cfg["skin"]}}]}
     return {"id": gid, "type": "group", "position": [x, y], "anchor": "top-center",
             "animations": [anim("rotation", f"{cfg['arm_amp']}*sin(time*{W} + {phase})")],
             "children": [line_obj(gid + "_upper_line", cfg["arm1"], cfg["arm_w"], cfg["sleeve"]), fore]}
 
+def eye(cid, x, y, r, iris="#3a6fd8"):
+    d = r * 2
+    return [
+        {"id": cid + "_w", "type": "circle", "anchor": "center", "position": [x, y], "size": [d, d], "style": {"fill": "#ffffff"}},
+        {"id": cid + "_i", "type": "circle", "anchor": "center", "position": [x + r * 0.35, y], "size": [r * 1.15, r * 1.15], "style": {"fill": iris}},
+        {"id": cid + "_p", "type": "circle", "anchor": "center", "position": [x + r * 0.45, y], "size": [r * 0.6, r * 0.6], "style": {"fill": "#14181f"}},
+        {"id": cid + "_h", "type": "circle", "anchor": "center", "position": [x + r * 0.62, y - r * 0.3], "size": [r * 0.35, r * 0.35], "style": {"fill": "#ffffff"}},
+    ]
+
+def skin_grad():
+    return {"type": "radial", "center": ["38%", "34%"], "radius": "72%", "stops": [
+        {"offset": 0.0, "color": "#ffd9b3"}, {"offset": 0.55, "color": "#f2b98a"}, {"offset": 1.0, "color": "#df9c68"}]}
+
 def fat_man():
     cfg = {"leg1": 44, "leg2": 42, "thigh_amp": 26, "knee_base": 10, "knee_amp": 22,
-           "foot_w": 10, "foot_len": 17, "foot_color": "#8a5a33", "leg_w": 17,
-           "pants": "#f3ead8", "arm1": 36, "arm2": 34, "arm_w": 13, "arm_amp": 16,
-           "elbow": 26, "hand": 13, "skin": "#e8b28a", "sleeve": "#e86a92"}
+           "foot_w": 11, "foot_len": 19, "foot_color": "#1c1c22", "leg_w": 18,
+           "pants": "#f2c94c", "arm1": 36, "arm2": 34, "arm_w": 14, "arm_amp": 16,
+           "elbow": 26, "hand": 13, "skin": "#f2b98a", "sleeve": "#d92c2c", "fore": "#d92c2c"}
     phase = "0"
     lean = f"7 + 2*sin(time*{W} + {phase})"
-    head = {"id": "motu_head_g", "type": "group", "position": [4, -86],
+    head_children = [
+        {"id": "m_tuft", "type": "path", "path": "M -20 -40 L -40 -48 L -33 -32 L -46 -34 L -35 -20 L -24 -26 Z", "style": {"fill": "#26303f"}},
+        {"id": "m_neck", "type": "rect", "position": [-8, -6], "size": [17, 18], "style": {"fill": "#e8a878"}},
+        {"id": "m_head", "type": "circle", "anchor": "center", "position": [3, -26], "size": [54, 54],
+         "style": {"gradient": skin_grad()}},
+        {"id": "m_ear", "type": "circle", "anchor": "center", "position": [-8, -22], "size": [12, 12], "style": {"fill": "#e8a878"}},
+        {"id": "m_cheek", "type": "ellipse", "anchor": "center", "position": [16, -14], "size": [15, 10], "style": {"fill": "rgba(255,110,90,0.32)"}},
+        {"id": "m_nose", "type": "circle", "anchor": "center", "position": [27, -21], "size": [14, 13], "style": {"fill": "#eda06e"}},
+        {"id": "m_nostril", "type": "circle", "anchor": "center", "position": [31, -18], "size": [4, 3], "style": {"fill": "#b97a4e"}},
+    ] + eye("m_eye1", 14, -31, 7.5) + eye("m_eye2", 27, -30, 7) + [
+        {"id": "m_brow1", "type": "rounded-rect", "position": [6, -42], "size": [15, 5], "corner_radius": 2, "rotation": -14, "style": {"fill": "#26303f"}},
+        {"id": "m_brow2", "type": "rounded-rect", "position": [20, -41], "size": [14, 5], "corner_radius": 2, "rotation": -8, "style": {"fill": "#26303f"}},
+        {"id": "m_mo", "type": "path", "path": "M2 -16 Q13 -24 24 -18 Q33 -13 28 -8 Q19 -4 10 -8 Q2 -11 2 -16 Z", "style": {"fill": "#1e242e"}},
+        {"id": "m_moc1", "type": "circle", "anchor": "center", "position": [4, -15], "size": [7, 7], "style": {"fill": "#1e242e"}},
+        {"id": "m_moc2", "type": "circle", "anchor": "center", "position": [29, -12], "size": [7, 7], "style": {"fill": "#1e242e"}},
+        {"id": "m_shine", "type": "ellipse", "anchor": "center", "position": [-7, -42], "size": [20, 10], "rotation": -24, "style": {"fill": "rgba(255,255,255,0.4)"}},
+    ]
+    head = {"id": "motu_head_g", "type": "group", "position": [4, -88],
             "animations": [anim("rotation", f"-5 - 2*sin(time*{W} + {phase} + 0.5)")],
-            "children": [
-                {"id": "m_neck", "type": "rect", "position": [-7, -4], "size": [15, 16], "style": {"fill": cfg["skin"]}},
-                {"id": "m_head", "type": "circle", "anchor": "center", "position": [3, -26], "size": [52, 52], "style": {"fill": cfg["skin"]}},
-                {"id": "m_nose", "type": "circle", "anchor": "center", "position": [26, -22], "size": [13, 13], "style": {"fill": "#dda87c"}},
-                {"id": "m_eye", "type": "circle", "anchor": "center", "position": [18, -31], "size": [6, 6], "style": {"fill": "#26303f"}},
-                {"id": "m_brow", "type": "rect", "position": [10, -39], "size": [14, 4], "rotation": -12, "style": {"fill": "#26303f"}},
-                {"id": "m_mo1", "type": "ellipse", "anchor": "center", "position": [17, -13], "size": [27, 9], "rotation": -14, "style": {"fill": "#26303f"}},
-                {"id": "m_mo2", "type": "ellipse", "anchor": "center", "position": [24, -10], "size": [20, 8], "rotation": 16, "style": {"fill": "#26303f"}},
-                {"id": "m_tuft1", "type": "circle", "anchor": "center", "position": [-14, -44], "size": [11, 9], "style": {"fill": "#26303f"}},
-                {"id": "m_tuft2", "type": "circle", "anchor": "center", "position": [-5, -49], "size": [12, 10], "style": {"fill": "#26303f"}},
-                {"id": "m_tuft3", "type": "circle", "anchor": "center", "position": [-20, -36], "size": [9, 12], "style": {"fill": "#26303f"}},
-                {"id": "m_shine", "type": "ellipse", "anchor": "center", "position": [-6, -38], "size": [18, 9], "rotation": -24, "style": {"fill": "rgba(255,255,255,0.35)"}},
-            ]}
+            "children": head_children}
     torso_children = [
         leg("m_leg_far", 5, "3.14159", cfg),
-        {"id": "m_kurta", "type": "rounded-rect", "position": [-31, -92], "size": [62, 98], "corner_radius": 24, "style": {"fill": "#f6f1e7"}},
-        {"id": "m_vest", "type": "rounded-rect", "position": [-32, -92], "size": [64, 62], "corner_radius": 22, "style": {"fill": "#e86a92"}},
-        {"id": "m_belly", "type": "ellipse", "anchor": "center", "position": [16, -36], "size": [40, 46],
-         "style": {"fill": "#ef7fa5"},
-         "animations": [anim("scale", f"1 + 0.055*sin(time*12.566 - 1.3)"),
-                        anim("y", f"-36 + 2.6*sin(time*12.566 - 1.3)")]},
-        {"id": "m_btn1", "type": "circle", "anchor": "center", "position": [20, -58], "size": [6, 6], "style": {"fill": "#7a2b47"}},
-        {"id": "m_btn2", "type": "circle", "anchor": "center", "position": [23, -44], "size": [6, 6], "style": {"fill": "#7a2b47"}},
+        {"id": "m_kurta", "type": "rounded-rect", "position": [-37, -98], "size": [74, 106], "corner_radius": 30,
+         "style": {"gradient": {"type": "linear", "from": [0, 0], "to": [0, 106], "stops": [
+             {"offset": 0.0, "color": "#ef4438"}, {"offset": 1.0, "color": "#c62f31"}]}}},
+        {"id": "m_belly_shade", "type": "ellipse", "anchor": "center", "position": [10, -28], "size": [58, 34],
+         "style": {"fill": "rgba(255,120,95,0.5)"},
+         "animations": [anim("scale", f"1 + 0.05*sin(time*12.566 - 1.3)")]},
+        {"id": "m_belly_shadow", "type": "ellipse", "anchor": "center", "position": [2, -4], "size": [60, 18],
+         "style": {"fill": "rgba(120,20,20,0.28)"}},
+        {"id": "m_vest", "type": "path", "path": "M2 -96 L32 -96 L38 -38 L10 -30 Z", "style": {"fill": "#232c4f"}},
+        {"id": "m_vest_edge", "type": "path", "path": "M2 -96 L10 -94 L16 -34 L10 -30 Z", "style": {"fill": "#31406e"}},
+        {"id": "m_btn", "type": "circle", "anchor": "center", "position": [22, -66], "size": [7, 7], "style": {"fill": "#f8fafc"}},
         head,
     ]
     torso = {"id": "m_torso", "type": "group", "position": [0, 0],
              "animations": [anim("rotation", lean)], "children": torso_children}
-    return {"id": "motu", "type": "group", "position": [330, 336], "anchor": "top-left",
-            "animations": [anim("y", f"336 - {cfg_bob(cfg)}*abs(sin(time*{W} + 0.35))"),
+    return {"id": "motu", "type": "group", "position": [330, 336],
+            "animations": [anim("y", f"336 - 6.5*abs(sin(time*{W} + 0.35))"),
                            anim("rotation", f"2.6*sin(time*{W} + {phase})")],
-            "children": [arm("m_arm_far", -14, -74, "0", cfg), torso,
+            "children": [arm("m_arm_far", -16, -76, "0", cfg), torso,
                          leg("m_leg_near", -4, "0", cfg),
-                         arm("m_arm_near", 13, -76, "3.14159", cfg)]}
-
-def cfg_bob(cfg):
-    return "6.5"
+                         arm("m_arm_near", 15, -78, "3.14159", cfg)]}
 
 def thin_man():
     cfg = {"leg1": 58, "leg2": 56, "thigh_amp": 34, "knee_base": 12, "knee_amp": 27,
-           "foot_w": 8, "foot_len": 17, "foot_color": "#6b4a2b", "leg_w": 9,
-           "pants": "#4a6fa5", "arm1": 42, "arm2": 40, "arm_w": 7, "arm_amp": 30,
-           "elbow": 18, "hand": 9, "skin": "#eec39e", "sleeve": "#f7d774"}
+           "foot_w": 10, "foot_len": 18, "foot_color": "#1c1c22", "leg_w": 9,
+           "pants": "#e89b5a", "arm1": 42, "arm2": 40, "arm_w": 8, "arm_amp": 30,
+           "elbow": 18, "hand": 9, "skin": "#f2b98a", "sleeve": "#d8d84a"}
     phase = "0.4"
     lean = f"4 + 2.5*sin(time*{W} + {phase})"
-    head = {"id": "p_head_g", "type": "group", "position": [2, -96],
+    head_children = [
+        {"id": "p_neck", "type": "rect", "position": [-4, -18], "size": [10, 22], "style": {"fill": "#e8a878"}},
+        {"id": "p_head", "type": "ellipse", "anchor": "center", "position": [3, -36], "size": [36, 54],
+         "style": {"gradient": skin_grad()}},
+        {"id": "p_ear", "type": "circle", "anchor": "center", "position": [-9, -33], "size": [11, 13], "style": {"fill": "#e8a878"}},
+        {"id": "p_cheek", "type": "ellipse", "anchor": "center", "position": [13, -24], "size": [12, 8], "style": {"fill": "rgba(255,120,90,0.28)"}},
+        {"id": "p_nose", "type": "ellipse", "anchor": "center", "position": [21, -32], "size": [18, 9], "rotation": 22, "style": {"fill": "#eda06e"}},
+    ] + eye("p_eye1", 11, -41, 7) + eye("p_eye2", 24, -40, 6.5) + [
+        {"id": "p_glass1", "type": "circle", "anchor": "center", "position": [11, -41], "size": [19, 19], "style": {"stroke": "#8a4a38", "stroke_width": 2.5}},
+        {"id": "p_glass2", "type": "circle", "anchor": "center", "position": [24, -40], "size": [17, 17], "style": {"stroke": "#8a4a38", "stroke_width": 2.5}},
+        {"id": "p_bridge", "type": "line", "vertices": [[16, -43], [20, -43]], "size": [4, 0], "style": {"stroke": "#8a4a38", "stroke_width": 2.5}},
+        {"id": "p_temple", "type": "line", "vertices": [[3, -44], [-10, -42]], "size": [13, 2], "style": {"stroke": "#8a4a38", "stroke_width": 2.5}},
+        {"id": "p_brow1", "type": "rounded-rect", "position": [3, -54], "size": [13, 4], "corner_radius": 2, "rotation": -10, "style": {"fill": "#26303f"}},
+        {"id": "p_brow2", "type": "rounded-rect", "position": [17, -53], "size": [12, 4], "corner_radius": 2, "rotation": -6, "style": {"fill": "#26303f"}},
+        {"id": "p_smile", "type": "path", "path": "M9 -20 Q17 -14 26 -19", "style": {"stroke": "#8a5a44", "stroke_width": 2.5}},
+        {"id": "p_shine", "type": "ellipse", "anchor": "center", "position": [-5, -56], "size": [17, 9], "rotation": -20, "style": {"fill": "rgba(255,255,255,0.45)"}},
+    ]
+    head = {"id": "p_head_g", "type": "group", "position": [2, -98],
             "animations": [anim("rotation", f"-3 - 2.4*sin(time*{W} + {phase} + 0.5)")],
-            "children": [
-                {"id": "p_neck", "type": "rect", "position": [-4, -16], "size": [9, 20], "style": {"fill": cfg["skin"]}},
-                {"id": "p_head", "type": "ellipse", "anchor": "center", "position": [3, -34], "size": [32, 46], "style": {"fill": cfg["skin"]}},
-                {"id": "p_nose", "type": "ellipse", "anchor": "center", "position": [19, -31], "size": [17, 8], "rotation": 24, "style": {"fill": "#dda87c"}},
-                {"id": "p_eye", "type": "circle", "anchor": "center", "position": [12, -39], "size": [5, 5], "style": {"fill": "#26303f"}},
-                {"id": "p_glass", "type": "circle", "anchor": "center", "position": [12, -39], "size": [15, 15],
-                 "style": {"stroke": "#26303f", "stroke_width": 2}},
-                {"id": "p_temple", "type": "line", "vertices": [[3, -42], [-8, -44]], "size": [11, 2], "style": {"stroke": "#26303f", "stroke_width": 2}},
-                {"id": "p_mouth", "type": "ellipse", "anchor": "center", "position": [13, -19], "size": [12, 5], "rotation": 10, "style": {"fill": "#8a5a44"}},
-                {"id": "p_hair1", "type": "circle", "anchor": "center", "position": [-11, -48], "size": [9, 8], "style": {"fill": "#26303f"}},
-                {"id": "p_hair2", "type": "circle", "anchor": "center", "position": [-13, -38], "size": [8, 11], "style": {"fill": "#26303f"}},
-                {"id": "p_shine", "type": "ellipse", "anchor": "center", "position": [-4, -50], "size": [15, 8], "rotation": -20, "style": {"fill": "rgba(255,255,255,0.4)"}},
-            ]}
+            "children": head_children}
     torso_children = [
         leg("p_leg_far", 3, "3.54159", cfg),
-        {"id": "p_shirt", "type": "rounded-rect", "position": [-12, -98], "size": [25, 102], "corner_radius": 10, "style": {"fill": "#f7d774"}},
-        {"id": "p_collar", "type": "rect", "position": [-11, -98], "size": [23, 12], "style": {"fill": "#eec95e"}},
+        {"id": "p_kurta", "type": "rounded-rect", "position": [-14, -106], "size": [28, 118], "corner_radius": 12,
+         "style": {"gradient": {"type": "linear", "from": [0, 0], "to": [28, 118], "stops": [
+             {"offset": 0.0, "color": "#e6e35c"}, {"offset": 1.0, "color": "#b7c23e"}]}}},
+        {"id": "p_slit", "type": "line", "vertices": [[9, -16], [11, 8]], "size": [2, 24], "style": {"stroke": "#93a032", "stroke_width": 2.5}},
         head,
     ]
     torso = {"id": "p_torso", "type": "group", "position": [0, 0],
@@ -149,9 +175,9 @@ def thin_man():
     return {"id": "patlu", "type": "group", "position": [548, 324], "scale": 0.94,
             "animations": [anim("y", f"324 - 4*abs(sin(time*{W} + 0.75))"),
                            anim("rotation", f"1.6*sin(time*{W} + {phase})")],
-            "children": [arm("p_arm_far", -6, -88, "0.4", cfg), torso,
+            "children": [arm("p_arm_far", -6, -92, "0.4", cfg), torso,
                          leg("p_leg_near", -2, "0.4", cfg),
-                         arm("p_arm_near", 6, -90, "3.54159", cfg)]}
+                         arm("p_arm_near", 6, -94, "3.54159", cfg)]}
 
 clouds = []
 for i in range(4):
@@ -174,6 +200,16 @@ for i in range(6):
                           {"id": f"bld{i}w1", "type": "rect", "position": [22, 456 - hgt], "size": [18, 24], "style": {"fill": "#e8f4ff"}},
                           {"id": f"bld{i}w2", "type": "rect", "position": [66, 456 - hgt], "size": [18, 24], "style": {"fill": "#e8f4ff"}},
                           {"id": f"bld{i}w3", "type": "rect", "position": [110, 456 - hgt], "size": [18, 24], "style": {"fill": "#ffe9a8"}}]})
+
+trees = []
+for i in range(3):
+    trees.append({"id": f"tree{i}", "type": "group", "position": [0, 0],
+                  "animations": [anim("x", f"980 - mod(time*180 + {420 + i * 480}, 1440)")],
+                  "children": [
+                      {"id": f"tree{i}t", "type": "rect", "position": [-4, 392], "size": [9, 42], "style": {"fill": "#6b4a2f"}},
+                      {"id": f"tree{i}c1", "type": "circle", "anchor": "center", "position": [0, 372], "size": [52, 52], "style": {"fill": "#4d8a56"}},
+                      {"id": f"tree{i}c2", "type": "circle", "anchor": "center", "position": [-18, 388], "size": [36, 36], "style": {"fill": "#5d9c66"}},
+                      {"id": f"tree{i}c3", "type": "circle", "anchor": "center", "position": [19, 390], "size": [34, 34], "style": {"fill": "#3f7d4b"}}]})
 
 posts = []
 for i in range(4):
@@ -200,7 +236,7 @@ doc = {
              "style": {"gradient": {"type": "radial", "center": ["42%", "42%"], "radius": "55%", "stops": [
                  {"offset": 0.0, "color": "#fff3c4"}, {"offset": 1.0, "color": "#ffb703"}]}}},
         ] + clouds},
-        {"id": "bg_far", "objects": buildings},
+        {"id": "bg_far", "objects": buildings + trees},
         {"id": "ground", "objects": [
             {"id": "ground_band", "type": "rect", "position": [0, 432], "size": [854, 48], "style": {"fill": "#5d8a68"}},
             {"id": "road", "type": "rect", "position": [0, 432], "size": [854, 30], "style": {"fill": "#8d8574"}},
@@ -225,4 +261,4 @@ doc = {
 }
 
 open("examples/motu-patlu/video.yaml", "w").write("\n".join(emit(doc)) + "\n")
-print("written examples/motu-patlu/video.yaml")
+print("written examples/motu-patlu/video.yaml (v2 reference-matched)")
