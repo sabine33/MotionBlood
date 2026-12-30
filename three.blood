@@ -202,6 +202,34 @@ pub fn material_base(m: Mat3Def, u: f64, v: f64, radial: f64) -> ((f64, f64, f64
         let n = noise2(u * 6.0 * m.scale + m.seed, v * 3.0 * m.scale) * 0.5 + 0.5
         return (mix3f(m.c0, m.c1, smooth01(n)), 1.0)
     }
+    if pat == "backdrop" {
+        // unlit vertical gradient panel (top c0 -> bottom c1)
+        return (mix3f(m.c0, m.c1, v.clamp(0.0, 1.0)), 1.0)
+    }
+    if pat == "floor" {
+        // plaza plane: road strip across the middle band (v 0.42..0.58) with a
+        // dashed centre line, checker tiles elsewhere (50-unit cells on a
+        // 2400x800 plane; the mesh is period-matched so it scrolls seamlessly)
+        if v > 0.42 && v < 0.58 {
+            if v > 0.487 && v < 0.513 {
+                let du = u * 24.0 * m.scale
+                let fr = du - du.floor()
+                if fr < 0.5 { return (m.spot, 1.0) }
+            }
+            return (m.c2, 1.0)
+        }
+        let gu = u * 48.0 * m.scale
+        let gv = v * 16.0 * m.scale
+        let fu = gu - gu.floor()
+        let fv = gv - gv.floor()
+        if fu < 0.04 || fv < 0.04 { return (mul3f(m.c0, 0.72), 1.0) }
+        let ix = gu.floor()
+        let iy = gv.floor()
+        let s = ix + iy
+        let p = s - 2.0 * (s / 2.0).floor()
+        if p < 1.0 { return (m.c0, 1.0) }
+        return (m.c1, 1.0)
+    }
     (m.c0, 1.0)
 }
 
@@ -639,6 +667,9 @@ pub fn collect_scene3(objs: Vec<Obj>, parent: Mat34, t: f64, fps: f64, dur: f64,
 }
 
 pub fn shade_pixel(m: Mat3Def, base: (f64, f64, f64), amul: f64, n: P3, wp: P3, cam: Cam3, lights: Vec<Light3>) -> (f64, f64, f64, f64) {
+    if m.pattern == "backdrop" {
+        return (base.0, base.1, base.2, amul)
+    }
     let acc: (f64, f64, f64) = (0.0, 0.0, 0.0)
     let spec: (f64, f64, f64) = (0.0, 0.0, 0.0)
     let view = p3norm(p3sub(cam.pos, wp))
@@ -680,9 +711,114 @@ pub fn tonemap(c: f64, exposure: f64) -> f64 {
     v.clamp(0.0, 1.0)
 }
 
-pub fn rasterize_mesh(mut f: Frame, mut depth: Vec<f64>, tris: Vec<Tri3>, m: Mat3Def, cam: Cam3, lights: Vec<Light3>, exposure: f64) {
+@derive(Copy)
+pub struct V3S {
+    wp: P3 = P3 {}
+    nn: P3 = P3 {}
+    uu: f64 = 0.0
+    vv: f64 = 0.0
+    xc: f64 = 0.0
+    yc: f64 = 0.0
+    zc: f64 = 0.0
+}
+
+pub fn v3s(wp: P3, nn: P3, uu: f64, vv: f64, cam: Cam3) -> V3S {
+    let rel = p3sub(wp, cam.pos)
+    V3S { wp: wp, nn: nn, uu: uu, vv: vv, xc: p3dot(rel, cam.right), yc: p3dot(rel, cam.up), zc: p3dot(rel, cam.fwd) }
+}
+
+pub fn v3s_lerp(a: V3S, b: V3S, t: f64) -> V3S {
+    let u = 1.0 - t
+    V3S {
+        wp: P3 { x: a.wp.x * u + b.wp.x * t, y: a.wp.y * u + b.wp.y * t, z: a.wp.z * u + b.wp.z * t }
+        nn: p3norm(P3 { x: a.nn.x * u + b.nn.x * t, y: a.nn.y * u + b.nn.y * t, z: a.nn.z * u + b.nn.z * t })
+        uu: a.uu * u + b.uu * t
+        vv: a.vv * u + b.vv * t
+        xc: a.xc * u + b.xc * t
+        yc: a.yc * u + b.yc * t
+        zc: a.zc * u + b.zc * t
+    }
+}
+
+pub fn raster_tri(mut f: Frame, mut depth: Vec<f64>, t0: V3S, t1: V3S, t2: V3S, m: Mat3Def, cam: Cam3, lights: Vec<Light3>, exposure: f64) {
     let w = f.w.to_f64()
     let h = f.h.to_f64()
+    let sx0 = (0.5 + 0.5 * (t0.xc / (t0.zc * cam.tanf * cam.aspect))) * (w - 1.0)
+    let sy0 = (1.0 - (0.5 + 0.5 * (t0.yc / (t0.zc * cam.tanf)))) * (h - 1.0)
+    let sx1 = (0.5 + 0.5 * (t1.xc / (t1.zc * cam.tanf * cam.aspect))) * (w - 1.0)
+    let sy1 = (1.0 - (0.5 + 0.5 * (t1.yc / (t1.zc * cam.tanf)))) * (h - 1.0)
+    let sx2 = (0.5 + 0.5 * (t2.xc / (t2.zc * cam.tanf * cam.aspect))) * (w - 1.0)
+    let sy2 = (1.0 - (0.5 + 0.5 * (t2.yc / (t2.zc * cam.tanf)))) * (h - 1.0)
+    let iz0 = 1.0 / t0.zc
+    let iz1 = 1.0 / t1.zc
+    let iz2 = 1.0 / t2.zc
+    let denom = (sy1 - sy2) * (sx0 - sx2) + (sx2 - sx1) * (sy0 - sy2)
+    if denom.abs() < 0.0000001 { return }
+    let minx = sx0.min(sx1).min(sx2).floor().max(0.0)
+    let maxx = sx0.max(sx1).max(sx2).ceil().min(w - 1.0)
+    let miny = sy0.min(sy1).min(sy2).floor().max(0.0)
+    let maxy = sy0.max(sy1).max(sy2).ceil().min(h - 1.0)
+    let py = miny.to_i64()
+    let py_end = maxy.to_i64()
+    for _row in 0..(imax(py_end - py + 1i64, 0i64).to_u64()) {
+        if py > py_end { break }
+        let fy = py.to_f64() + 0.5
+        let px = minx.to_i64()
+        let px_end = maxx.to_i64()
+        for _col in 0..(imax(px_end - px + 1i64, 0i64).to_u64()) {
+            if px > px_end { break }
+            let fx = px.to_f64() + 0.5
+            let w0 = ((sy1 - sy2) * (fx - sx2) + (sx2 - sx1) * (fy - sy2)) / denom
+            let w1 = ((sy2 - sy0) * (fx - sx2) + (sx0 - sx2) * (fy - sy2)) / denom
+            let w2 = 1.0 - w0 - w1
+            if w0 >= -0.001 && w1 >= -0.001 && w2 >= -0.001 {
+                let iz = w0 * iz0 + w1 * iz1 + w2 * iz2
+                if iz > 1.0 / cam.far {
+                    let idx = (py.to_u64() * f.w + px.to_u64())
+                    if iz > depth[idx] {
+                        let inv = 1.0 / iz.max(0.0000001)
+                        let uu = (w0 * t0.uu * iz0 + w1 * t1.uu * iz1 + w2 * t2.uu * iz2) * inv
+                        let vv = (w0 * t0.vv * iz0 + w1 * t1.vv * iz1 + w2 * t2.vv * iz2) * inv
+                        let wp = P3 {
+                            x: (w0 * t0.wp.x * iz0 + w1 * t1.wp.x * iz1 + w2 * t2.wp.x * iz2) * inv
+                            y: (w0 * t0.wp.y * iz0 + w1 * t1.wp.y * iz1 + w2 * t2.wp.y * iz2) * inv
+                            z: (w0 * t0.wp.z * iz0 + w1 * t1.wp.z * iz1 + w2 * t2.wp.z * iz2) * inv
+                        }
+                        let nn = p3norm(P3 {
+                            x: (w0 * t0.nn.x * iz0 + w1 * t1.nn.x * iz1 + w2 * t2.nn.x * iz2) * inv
+                            y: (w0 * t0.nn.y * iz0 + w1 * t1.nn.y * iz1 + w2 * t2.nn.y * iz2) * inv
+                            z: (w0 * t0.nn.z * iz0 + w1 * t1.nn.z * iz1 + w2 * t2.nn.z * iz2) * inv
+                        })
+                        let (base, amul) = material_base(m, uu, vv, uu)
+                        let rgba = shade_pixel(m, base, amul, nn, wp, cam, lights)
+                        let a = rgba.3.clamp(0.0, 1.0)
+                        if a > 0.001 {
+                            let r = (tonemap(rgba.0, exposure) * 255.0).round().to_u8()
+                            let g = (tonemap(rgba.1, exposure) * 255.0).round().to_u8()
+                            let b = (tonemap(rgba.2, exposure) * 255.0).round().to_u8()
+                            if a >= 0.999 {
+                                let o3 = idx * 4u64
+                                f.px[o3] = r
+                                f.px[o3 + 1u64] = g
+                                f.px[o3 + 2u64] = b
+                                f.px[o3 + 3u64] = 255u8
+                            } else {
+                                put_px(mut f, px, py, (r, g, b, a), "normal")
+                            }
+                            if a > 0.85 {
+                                depth[idx] = iz
+                            }
+                        }
+                    }
+                }
+            }
+            px = px + 1i64
+        }
+        py = py + 1i64
+    }
+}
+
+pub fn rasterize_mesh(mut f: Frame, mut depth: Vec<f64>, tris: Vec<Tri3>, m: Mat3Def, cam: Cam3, lights: Vec<Light3>, exposure: f64) {
     for tri in tris.clone() {
         // face cull (centroid normal vs view), unless double-sided
         if !m.double {
@@ -690,88 +826,34 @@ pub fn rasterize_mesh(mut f: Frame, mut depth: Vec<f64>, tris: Vec<Tri3>, m: Mat
             let fnrm = p3norm(p3add(p3add(tri.na, tri.nb), tri.nc))
             if p3dot(fnrm, p3sub(cam.pos, cen)) < 0.0 { continue }
         }
-        let v0 = tri.a
-        let v1 = tri.b
-        let v2 = tri.c
-        let rel0 = p3sub(v0, cam.pos)
-        let rel1 = p3sub(v1, cam.pos)
-        let rel2 = p3sub(v2, cam.pos)
-        let cz0 = p3dot(rel0, cam.fwd)
-        let cz1 = p3dot(rel1, cam.fwd)
-        let cz2 = p3dot(rel2, cam.fwd)
-        if cz0 < cam.near || cz1 < cam.near || cz2 < cam.near { continue }
-        let sx0 = (0.5 + 0.5 * (p3dot(rel0, cam.right) / (cz0 * cam.tanf * cam.aspect))) * (w - 1.0)
-        let sy0 = (1.0 - (0.5 + 0.5 * (p3dot(rel0, cam.up) / (cz0 * cam.tanf)))) * (h - 1.0)
-        let sx1 = (0.5 + 0.5 * (p3dot(rel1, cam.right) / (cz1 * cam.tanf * cam.aspect))) * (w - 1.0)
-        let sy1 = (1.0 - (0.5 + 0.5 * (p3dot(rel1, cam.up) / (cz1 * cam.tanf)))) * (h - 1.0)
-        let sx2 = (0.5 + 0.5 * (p3dot(rel2, cam.right) / (cz2 * cam.tanf * cam.aspect))) * (w - 1.0)
-        let sy2 = (1.0 - (0.5 + 0.5 * (p3dot(rel2, cam.up) / (cz2 * cam.tanf)))) * (h - 1.0)
-        let iz0 = 1.0 / cz0
-        let iz1 = 1.0 / cz1
-        let iz2 = 1.0 / cz2
-        let denom = (sy1 - sy2) * (sx0 - sx2) + (sx2 - sx1) * (sy0 - sy2)
-        if denom.abs() < 0.0000001 { continue }
-        let minx = sx0.min(sx1).min(sx2).floor().max(0.0)
-        let maxx = sx0.max(sx1).max(sx2).ceil().min(w - 1.0)
-        let miny = sy0.min(sy1).min(sy2).floor().max(0.0)
-        let maxy = sy0.max(sy1).max(sy2).ceil().min(h - 1.0)
-        let py = miny.to_i64()
-        let py_end = maxy.to_i64()
-        for _row in 0..(imax(py_end - py + 1i64, 0i64).to_u64()) {
-            if py > py_end { break }
-            let fy = py.to_f64() + 0.5
-            let px = minx.to_i64()
-            let px_end = maxx.to_i64()
-            for _col in 0..(imax(px_end - px + 1i64, 0i64).to_u64()) {
-                if px > px_end { break }
-                let fx = px.to_f64() + 0.5
-                let w0 = ((sy1 - sy2) * (fx - sx2) + (sx2 - sx1) * (fy - sy2)) / denom
-                let w1 = ((sy2 - sy0) * (fx - sx2) + (sx0 - sx2) * (fy - sy2)) / denom
-                let w2 = 1.0 - w0 - w1
-                if w0 >= -0.001 && w1 >= -0.001 && w2 >= -0.001 {
-                    let iz = w0 * iz0 + w1 * iz1 + w2 * iz2
-                    if iz > 1.0 / cam.far {
-                        let idx = (py.to_u64() * f.w + px.to_u64())
-                        if iz > depth[idx] {
-                            let inv = 1.0 / iz.max(0.0000001)
-                            let uu = (w0 * tri.ua * iz0 + w1 * tri.ub * iz1 + w2 * tri.uc * iz2) * inv
-                            let vv = (w0 * tri.va * iz0 + w1 * tri.vb * iz1 + w2 * tri.vc * iz2) * inv
-                            let wp = P3 {
-                                x: (w0 * v0.x * iz0 + w1 * v1.x * iz1 + w2 * v2.x * iz2) * inv
-                                y: (w0 * v0.y * iz0 + w1 * v1.y * iz1 + w2 * v2.y * iz2) * inv
-                                z: (w0 * v0.z * iz0 + w1 * v1.z * iz1 + w2 * v2.z * iz2) * inv
-                            }
-                            let nn = p3norm(P3 {
-                                x: (w0 * tri.na.x * iz0 + w1 * tri.nb.x * iz1 + w2 * tri.nc.x * iz2) * inv
-                                y: (w0 * tri.na.y * iz0 + w1 * tri.nb.y * iz1 + w2 * tri.nc.y * iz2) * inv
-                                z: (w0 * tri.na.z * iz0 + w1 * tri.nb.z * iz1 + w2 * tri.nc.z * iz2) * inv
-                            })
-                            let (base, amul) = material_base(m.clone(), uu, vv, uu)
-                            let rgba = shade_pixel(m.clone(), base, amul, nn, wp, cam.clone(), lights.clone())
-                            let a = rgba.3.clamp(0.0, 1.0)
-                            if a > 0.001 {
-                                let r = (tonemap(rgba.0, exposure) * 255.0).round().to_u8()
-                                let g = (tonemap(rgba.1, exposure) * 255.0).round().to_u8()
-                                let b = (tonemap(rgba.2, exposure) * 255.0).round().to_u8()
-                                if a >= 0.999 {
-                                    let o3 = idx * 4u64
-                                    f.px[o3] = r
-                                    f.px[o3 + 1u64] = g
-                                    f.px[o3 + 2u64] = b
-                                    f.px[o3 + 3u64] = 255u8
-                                } else {
-                                    put_px(mut f, px, py, (r, g, b, a), "normal")
-                                }
-                                if a > 0.85 {
-                                    depth[idx] = iz
-                                }
-                            }
-                        }
-                    }
-                }
-                px = px + 1i64
+        let s0 = v3s(tri.a, tri.na, tri.ua, tri.va, cam)
+        let s1 = v3s(tri.b, tri.nb, tri.ub, tri.vb, cam)
+        let s2 = v3s(tri.c, tri.nc, tri.uc, tri.vc, cam)
+        let n_in = (if s0.zc >= cam.near { 1u64 } else { 0u64 }) + (if s1.zc >= cam.near { 1u64 } else { 0u64 }) + (if s2.zc >= cam.near { 1u64 } else { 0u64 })
+        if n_in == 0u64 { continue }
+        if n_in == 3u64 {
+            raster_tri(mut f, mut depth, s0, s1, s2, m, cam, lights, exposure)
+            continue
+        }
+        // near-plane clip (Sutherland-Hodgman) so big ground planes survive
+        let verts: [V3S; 3] = [s0, s1, s2]
+        let out: Vec<V3S> = Vec.new()
+        for i in 0..3u64 {
+            let cur = verts[i]
+            let nxt = verts[(i + 1u64) % 3u64]
+            let cin = cur.zc >= cam.near
+            let nin = nxt.zc >= cam.near
+            if cin { out.push(cur) }
+            if cin != nin {
+                let t = (cam.near - cur.zc) / (nxt.zc - cur.zc)
+                out.push(v3s_lerp(cur, nxt, t))
             }
-            py = py + 1i64
+        }
+        if out.len() >= 3u64 {
+            let a0 = out[0]
+            for j in 1..(out.len() - 1u64) {
+                raster_tri(mut f, mut depth, a0, out[j], out[j + 1u64], m, cam, lights, exposure)
+            }
         }
     }
 }
