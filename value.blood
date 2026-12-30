@@ -1,0 +1,656 @@
+namespace motionboood
+
+// Owned YAML value tree. MotionScript files are parsed once into YVal, then
+// compiled into typed structs (model.blood). Unknown `${var}` placeholders and
+// includes are resolved here, before compilation.
+
+pub enum YVal {
+    Null
+    Bool(bool)
+    Num(f64)
+    Str(str)
+    Seq(Vec<YVal>)
+    Map(Vec<(str, YVal)>)
+}
+
+pub fn y_null() -> YVal { .Null }
+
+pub fn y_is_null(v: YVal) -> bool {
+    match v {
+        .Null => true
+        _ => false,
+    }
+}
+
+pub fn y_len(v: YVal) -> u64 {
+    match v {
+        .Seq(xs) => xs.len()
+        .Map(xs) => xs.len()
+        _ => 0u64,
+    }
+}
+
+pub fn y_kind(v: YVal) -> str {
+    match v {
+        .Null => "null"
+        .Bool(_) => "bool"
+        .Num(_) => "number"
+        .Str(_) => "string"
+        .Seq(_) => "seq"
+        .Map(_) => "map"
+    }
+}
+
+/// Convert a yaml.Doc node into an owned YVal (depth-capped).
+pub fn from_node(doc: yaml.Doc, id: yaml.NodeId, depth: u64) -> YVal {
+    if depth > 96u64 { return .Null }
+    match doc.kind(id) {
+        .Doc => match doc.at(id, 0u64) {
+            .Some(c) => from_node(doc, c, depth + 1u64)
+            .None => YVal.Null,
+        }
+        .Alias => match doc.resolve(id) {
+            .Some(t) => from_node(doc, t, depth + 1u64)
+            .None => YVal.Null,
+        }
+        .Seq => {
+            let n = doc.child_count(id)
+            let xs: Vec<YVal> = Vec.new()
+            for i in 0..n {
+                match doc.at(id, i) {
+                    .Some(c) => xs.push(from_node(doc, c, depth + 1u64))
+                    .None => xs.push(.Null),
+                }
+            }
+            .Seq(xs)
+        }
+        .Map => {
+            let n = doc.pair_count(id)
+            let xs: Vec<(str, YVal)> = Vec.new()
+            for i in 0..n {
+                let k = match doc.at(id, i * 2u64) {
+                    .Some(c) => doc.as_str(c) ?? ""
+                    .None => "",
+                }
+                let val = match doc.at(id, i * 2u64 + 1u64) {
+                    .Some(c) => from_node(doc, c, depth + 1u64)
+                    .None => YVal.Null,
+                }
+                xs.push((k, val))
+            }
+            .Map(xs)
+        }
+        .Scalar => {
+            if doc.is_null(id) { return .Null }
+            match doc.as_bool(id) {
+                .Some(b) => return .Bool(b)
+                .None => {}
+            }
+            match doc.as_f64(id) {
+                .Some(x) => return .Num(x)
+                .None => {}
+            }
+            match doc.as_str(id) {
+                .Some(s) => .Str(s.clone())
+                .None => .Str(""),
+            }
+        }
+    }
+}
+
+pub fn doc_to_value(doc: yaml.Doc) -> YVal {
+    match doc.root_id() {
+        .Some(id) => from_node(doc, id, 0u64)
+        .None => YVal.Null,
+    }
+}
+
+pub fn parse_yaml_text(text: str) -> Option<YVal> {
+    let doc = try { yaml.parse(text)? } catch { _ => return .None }
+    .Some(doc_to_value(doc))
+}
+
+/// Look up a key in a Map value (last wins, like the yaml crate).
+pub fn yget(v: YVal, key: str) -> Option<YVal> {
+    match v {
+        .Map(xs) => {
+            let hit: Option<YVal> = .None
+            for i in 0..xs.len() {
+                let e = xs.get_cloned(i) ?? ("", .Null)
+                if e.0 == key { hit = .Some(e.1) }
+            }
+            hit
+        }
+        _ => .None,
+    }
+}
+
+pub fn yhas(v: YVal, key: str) -> bool {
+    match yget(v, key) {
+        .Some(_) => true
+        .None => false,
+    }
+}
+
+pub fn ykeys(v: YVal) -> Vec<str> {
+    let out: Vec<str> = Vec.new()
+    match v {
+        .Map(xs) => {
+            for i in 0..xs.len() {
+                let e = xs.get_cloned(i) ?? ("", .Null)
+                out.push(e.0)
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+/// Set (or replace) a key in a Map value, taking ownership of the map.
+pub fn yset(move v: YVal, key: str, val: YVal) -> YVal from {} {
+    if y_kind(v) != "map" { return v.clone() }
+    match v {
+        .Map(xs) => {
+            let out: Vec<(str, YVal)> = Vec.new()
+            let done = false
+            for e in move xs {
+                if e.0 == key {
+                    out.push((e.0.clone(), val.clone()))
+                    done = true
+                } else {
+                    out.push(e)
+                }
+            }
+            if !done { out.push((key.clone(), val.clone())) }
+            .Map(out)
+        }
+        _ => .Null,
+    }
+}
+
+pub fn yidx(v: YVal, i: u64) -> Option<YVal> {
+    match v {
+        .Seq(xs) => xs.get_cloned(i)
+        .Map(xs) => {
+            let e = xs.get_cloned(i)?
+            .Some(e.1)
+        }
+        _ => .None,
+    }
+}
+
+pub fn ystr(v: YVal) -> str {
+    match v {
+        .Str(s) => s.clone()
+        .Num(x) => "${x}"
+        .Bool(b) => if b { "true" } else { "false" }
+        _ => "",
+    }
+}
+
+pub fn ynum(v: YVal) -> Option<f64> {
+    match v {
+        .Num(x) => .Some(x)
+        .Bool(b) => .Some(if b { 1.0 } else { 0.0 })
+        .Str(s) => {
+            let (x, rest) = parse_num_prefix(s)
+            if rest == s && s.len() > 0u64 { .None } else { .Some(x) }
+        }
+        _ => .None,
+    }
+}
+
+pub fn ynum_or(v: YVal, def: f64) -> f64 {
+    ynum(v) ?? def
+}
+
+pub fn ybool_or(v: YVal, def: bool) -> bool {
+    match v {
+        .Bool(b) => b
+        .Str(s) => if s == "true" { true } else if s == "false" { false } else { def }
+        .Num(x) => x != 0.0
+        _ => def,
+    }
+}
+
+/// Parse a leading numeric prefix; returns (value, rest).
+pub fn parse_num_prefix(s: str) -> (f64, str) {
+    let bytes = std.bytes.of_str(s)
+    let n = bytes.len()
+    let i = 0u64
+    for _w in 0..n {
+        if i < n && (bytes[i] == 32u8 || bytes[i] == 9u8) { i = i + 1u64 } else { break }
+    }
+    let start = i
+    if i < n && (bytes[i] == 45u8 || bytes[i] == 43u8) { i = i + 1u64 }
+    let seen_digit = false
+    for _ in 0..n {
+        if i >= n { break }
+        let b = bytes[i]
+        if b >= 48u8 && b <= 57u8 {
+            seen_digit = true
+            i = i + 1u64
+        } else if b == 46u8 && !seen_digit {
+            i = i + 1u64
+        } else if b == 46u8 {
+            i = i + 1u64
+        } else {
+            break
+        }
+    }
+    // exponent part
+    if i < n && (bytes[i] == 101u8 || bytes[i] == 69u8) {
+        let j = i + 1u64
+        if j < n && (bytes[j] == 45u8 || bytes[j] == 43u8) { j = j + 1u64 }
+        let ed = false
+        for _ in 0..n {
+            if j >= n { break }
+            let b = bytes[j]
+            if b >= 48u8 && b <= 57u8 {
+                ed = true
+                j = j + 1u64
+            } else {
+                break
+            }
+        }
+        if ed { i = j }
+    }
+    if !seen_digit { return (0.0, s.clone()) }
+    let num_s = try { std.text.from_utf8(bytes.slice(start, i))? } catch { _ => return (0.0, s.clone()) }
+    let x = try { std.num.parse_f64(num_s)? } catch { _ => return (0.0, s.clone()) }
+    let rest = try { std.text.from_utf8(bytes.slice(i, n))? } catch { _ => return (x, "") }
+    (x, rest)
+}
+
+pub fn trim_str(s: str) -> str { s.trim().clone() }
+
+/// MotionScript time: bare = seconds, `500ms`, `1.5m`, `90f`/`90frames`.
+pub fn parse_time(v: YVal, fps: f64) -> f64 {
+    match v {
+        .Num(x) => x
+        .Str(s) => {
+            let t = trim_str(s)
+            let fps2 = if fps > 0.0 { fps } else { 30.0 }
+            if t.ends_with("frames") {
+                let (x, _) = parse_num_prefix(t)
+                return x / fps2
+            }
+            if t.ends_with("ms") {
+                let (x, _) = parse_num_prefix(t)
+                return x / 1000.0
+            }
+            if t.ends_with("s") {
+                let (x, _) = parse_num_prefix(t)
+                return x
+            }
+            if t.ends_with("m") {
+                let (x, _) = parse_num_prefix(t)
+                return x * 60.0
+            }
+            if t.ends_with("f") {
+                let (x, _) = parse_num_prefix(t)
+                return x / fps2
+            }
+            let (x, _) = parse_num_prefix(t)
+            x
+        }
+        _ => 0.0,
+    }
+}
+
+/// MotionScript angle: bare = degrees, `deg`, `rad`, `turn`.
+pub fn parse_angle(v: YVal) -> f64 {
+    match v {
+        .Num(x) => x
+        .Str(s) => {
+            let t = trim_str(s)
+            let (x, rest) = parse_num_prefix(t)
+            if rest == "rad" { x * 57.29577951308232 } else if rest == "turn" { x * 360.0 } else { x }
+        }
+        _ => 0.0,
+    }
+}
+
+/// Length: bare/px = px, `%` of parent, `norm(..)`/`0.5n` fraction of canvas.
+pub fn parse_len(v: YVal, parent: f64, canvas: f64) -> f64 {
+    match v {
+        .Num(x) => x
+        .Str(s) => {
+            let t = trim_str(s)
+            let (x, rest) = parse_num_prefix(t)
+            if rest == "%" { x / 100.0 * parent } else if rest == "norm" || rest == "n" { x * canvas } else { x }
+        }
+        _ => 0.0,
+    }
+}
+
+/// A 2-vector from `[x,y]`, `{x,y}`/`{width,height}`, a scalar, or a string.
+pub fn yv2(v: YVal, dx: f64, dy: f64, parent_x: f64, parent_y: f64, canvas_x: f64, canvas_y: f64) -> (f64, f64) {
+    match v {
+        .Seq(_) => {
+            let a = yidx(v.clone(), 0u64)
+            let b = yidx(v.clone(), 1u64)
+            let x = match a {
+                .Some(av) => parse_len(av, parent_x, canvas_x)
+                .None => dx,
+            }
+            let y = match b {
+                .Some(bv) => parse_len(bv, parent_y, canvas_y)
+                .None => dy,
+            }
+            (x, y)
+        }
+        .Map(_) => {
+            let kx = if yhas(v.clone(), "x") { "x" } else if yhas(v.clone(), "width") { "width" } else { "w" }
+            let ky = if yhas(v.clone(), "y") { "y" } else if yhas(v.clone(), "height") { "height" } else { "h" }
+            let x = match yget(v.clone(), kx) {
+                .Some(av) => parse_len(av, parent_x, canvas_x)
+                .None => dx,
+            }
+            let y = match yget(v.clone(), ky) {
+                .Some(bv) => parse_len(bv, parent_y, canvas_y)
+                .None => dy,
+            }
+            (x, y)
+        }
+        .Num(x) => (x, x)
+        .Str(_) => {
+            let x = parse_len(v.clone(), parent_x, canvas_x)
+            (x, x)
+        }
+        _ => (dx, dy),
+    }
+}
+
+fn hexval(b: u8) -> Option<u64> {
+    if b >= 48u8 && b <= 57u8 { .Some((b - 48u8).to_u64()) } else if b >= 97u8 && b <= 102u8 { .Some((b - 87u8).to_u64()) } else if b >= 65u8 && b <= 70u8 { .Some((b - 55u8).to_u64()) } else { .None }
+}
+
+fn hex_pair(s: str, i: u64) -> Option<u64> {
+    let a = hexval(s.byte(i))?
+    let b = hexval(s.byte(i + 1u64))?
+    .Some(a * 16u64 + b)
+}
+
+/// Parse a colour: `#rgb/#rgba/#rrggbb/#rrggbbaa`, `rgb()/rgba()`, named, `$palette`.
+pub fn parse_color(s0: str, palette: YVal, depth: u64) -> Option<(u8, u8, u8, f64)> {
+    if depth > 8u64 { return .None }
+    let s = trim_str(s0)
+    if s.starts_with("$") {
+        let name = s[1u64..s.len()].clone()
+        match yget(palette.clone(), name) {
+            .Some(pv) => return parse_color(ystr(pv), palette.clone(), depth + 1u64)
+            .None => return .None,
+        }
+    }
+    let low = s.clone()
+    let named: Option<(u8, u8, u8, f64)> = match low {
+        "transparent" => .Some((0u8, 0u8, 0u8, 0.0))
+        "black" => .Some((0u8, 0u8, 0u8, 1.0))
+        "white" => .Some((255u8, 255u8, 255u8, 1.0))
+        "red" => .Some((255u8, 0u8, 0u8, 1.0))
+        "green" => .Some((0u8, 128u8, 0u8, 1.0))
+        "blue" => .Some((0u8, 0u8, 255u8, 1.0))
+        "yellow" => .Some((255u8, 255u8, 0u8, 1.0))
+        "cyan" => .Some((0u8, 255u8, 255u8, 1.0))
+        "magenta" => .Some((255u8, 0u8, 255u8, 1.0))
+        "gray" | "grey" => .Some((128u8, 128u8, 128u8, 1.0))
+        "orange" => .Some((255u8, 165u8, 0u8, 1.0))
+        "purple" => .Some((128u8, 0u8, 128u8, 1.0))
+        _ => .None,
+    }
+    if named is .Some(_) { return named }
+    if s.starts_with("#") {
+        let n = s.len() - 1u64
+        if n == 3u64 {
+            let r = hexval(s.byte(1u64))?.to_u8()
+            let g = hexval(s.byte(2u64))?.to_u8()
+            let b = hexval(s.byte(3u64))?.to_u8()
+            return .Some((r * 17u8, g * 17u8, b * 17u8, 1.0))
+        }
+        if n == 4u64 {
+            let r = hexval(s.byte(1u64))?.to_u8()
+            let g = hexval(s.byte(2u64))?.to_u8()
+            let b = hexval(s.byte(3u64))?.to_u8()
+            let a = hexval(s.byte(4u64))?.to_u8()
+            return .Some((r * 17u8, g * 17u8, b * 17u8, a.to_f64() * 17.0 / 255.0))
+        }
+        if n == 6u64 {
+            let r = hex_pair(s, 1u64)?.to_u8()
+            let g = hex_pair(s, 3u64)?.to_u8()
+            let b = hex_pair(s, 5u64)?.to_u8()
+            return .Some((r, g, b, 1.0))
+        }
+        if n == 8u64 {
+            let r = hex_pair(s, 1u64)?.to_u8()
+            let g = hex_pair(s, 3u64)?.to_u8()
+            let b = hex_pair(s, 5u64)?.to_u8()
+            let a = hex_pair(s, 7u64)?.to_u8()
+            return .Some((r, g, b, a.to_f64() / 255.0))
+        }
+        return .None
+    }
+    if s.starts_with("rgb") {
+        let ob = std.bytes.of_str(s)
+        let open = 3u64
+        for k in 0..ob.len() { if ob[k] == 40u8 { open = k } }
+        let inner = s[open + 1u64..s.len() - 1u64].clone()
+        let parts = inner.split(",")
+        if parts.len() < 3u64 { return .None }
+        let r = (ynum_or(.Str(parts.get_cloned(0u64) ?? ""), 0.0).clamp(0.0, 255.0)).to_u8()
+        let g = (ynum_or(.Str(parts.get_cloned(1u64) ?? ""), 0.0).clamp(0.0, 255.0)).to_u8()
+        let b = (ynum_or(.Str(parts.get_cloned(2u64) ?? ""), 0.0).clamp(0.0, 255.0)).to_u8()
+        let a = 1.0
+        if parts.len() >= 4u64 { a = ynum_or(.Str(parts.get_cloned(3u64) ?? "1"), 1.0).clamp(0.0, 1.0) }
+        return .Some((r, g, b, a))
+    }
+    .None
+}
+
+pub fn color_or(s: str, palette: YVal, def: (u8, u8, u8, f64)) -> (u8, u8, u8, f64) {
+    parse_color(s, palette, 0u64) ?? def
+}
+
+/// `[r,g,b]`/`[r,g,b,a]` effect colour (or a hex string).
+pub fn parse_rgba_arr(v: YVal, palette: YVal) -> Option<(u8, u8, u8, f64)> {
+    match v {
+        .Seq(_) => {
+            let r = (ynum_or(yidx(v.clone(), 0u64) ?? .Null, 0.0).clamp(0.0, 255.0)).to_u8()
+            let g = (ynum_or(yidx(v.clone(), 1u64) ?? .Null, 0.0).clamp(0.0, 255.0)).to_u8()
+            let b = (ynum_or(yidx(v.clone(), 2u64) ?? .Null, 0.0).clamp(0.0, 255.0)).to_u8()
+            let a = ynum_or(yidx(v.clone(), 3u64) ?? .Num(255.0), 255.0).clamp(0.0, 255.0) / 255.0
+            .Some((r, g, b, a))
+        }
+        .Str(s) => parse_color(s.clone(), palette, 0u64),
+        _ => .None,
+    }
+}
+
+/// Textual `${name}` substitution (`$${name}` escapes). Returns (text, unknown names).
+pub fn substitute_vars(src: str, vars: Map<str, str>) -> (str, Vec<str>) {
+    let bytes = std.bytes.of_str(src)
+    let n = bytes.len()
+    let out: Vec<u8> = Vec.new()
+    let unk: Vec<str> = Vec.new()
+    let i = 0u64
+    for _step in 0..(n + 1u64) {
+        if i >= n { break }
+        let b = bytes[i]
+        if b == 36u8 && i + 1u64 < n && bytes[i + 1u64] == 36u8 {
+            out.push(36u8)
+            i = i + 2u64
+            continue
+        }
+        if b == 36u8 && i + 1u64 < n && bytes[i + 1u64] == 123u8 {
+            // find closing }
+            let j = i + 2u64
+            let found = false
+            for _k in 0..n {
+                if j >= n { break }
+                if bytes[j] == 125u8 {
+                    found = true
+                    break
+                }
+                j = j + 1u64
+            }
+            if found && j > i + 2u64 {
+                let name_b = bytes.slice(i + 2u64, j)
+                let name = try { std.text.from_utf8(name_b)? } catch { _ => "" }
+                match vars.lookup(name) {
+                    .Some(val) => {
+                        let vb = std.bytes.of_str(val)
+                        for k in 0..vb.len() { out.push(vb[k]) }
+                    }
+                    .None => {
+                        unk.push(name.clone())
+                        for k in i..(j + 1u64) { out.push(bytes[k]) }
+                    }
+                }
+                i = j + 1u64
+                continue
+            }
+        }
+        out.push(b)
+        i = i + 1u64
+    }
+    let text = try { std.text.from_utf8(out.clone())? } catch { _ => src.clone() }
+    (text, unk)
+}
+
+/// Replace `{{name}}` placeholders in every string scalar (component props).
+pub fn subst_props(v: YVal, props: Map<str, str>) -> YVal from {} {
+    match v {
+        .Str(s) => {
+            let out = s.clone()
+            for k in props.keys_view() {
+                let val = props.lookup(k) ?? ""
+                let pat = "{{$k}}"
+                out = out.replace(pat, val).clone()
+            }
+            .Str(out)
+        }
+        .Seq(xs) => {
+            let out: Vec<YVal> = Vec.new()
+            for x in xs { out.push(subst_props(x.clone(), props.clone())) }
+            .Seq(out)
+        }
+        .Map(xs) => {
+            let out: Vec<(str, YVal)> = Vec.new()
+            for (k, val) in xs { out.push((k.clone(), subst_props(val.clone(), props.clone()))) }
+            .Map(out)
+        }
+        _ => v.clone(),
+    }
+}
+
+/// Substitute ${vars} in every string scalar + map key (comments never parsed).
+pub fn subst_tree(v: YVal, vars: Map<str, str>, mut unk: Vec<str>) -> YVal from {} {
+    match v {
+        .Str(s0) => {
+            let (t, us) = substitute_vars(s0.clone(), vars.clone())
+            for u in us.clone() {
+                let seen = false
+                for e in unk.clone() {
+                    if e == u { seen = true }
+                }
+                if !seen { unk.push(u.clone()) }
+            }
+            .Str(t)
+        }
+        .Seq(xs) => {
+            let out: Vec<YVal> = Vec.new()
+            for x in xs.clone() { out.push(subst_tree(x.clone(), vars.clone(), mut unk)) }
+            .Seq(out)
+        }
+        .Map(xs) => {
+            let out: Vec<(str, YVal)> = Vec.new()
+            for (k, val) in xs.clone() {
+                let (kt, _ku) = substitute_vars(k.clone(), vars.clone())
+                out.push((kt, subst_tree(val.clone(), vars.clone(), mut unk)))
+            }
+            .Map(out)
+        }
+        _ => v.clone(),
+    }
+}
+
+pub fn dir_of(path: str) -> str {
+    let d = try { std.path.parent(path)? } catch { _ => return "." }
+    if d.len() == 0u64 { "." } else { d }
+}
+
+pub fn join_path(dir: str, rel: str) -> str {
+    if rel.starts_with("/") { rel.clone() } else { std.path.join(dir, rel) }
+}
+
+pub fn read_text_file(path: str) -> Option<str> needs { std.sys.Fs } {
+    try { .Some(std.sys.Fs.read_text(path)?) } catch { _ => .None }
+}
+
+/// Merge include doc `inc` under `main`: maps merge (main wins), seqs concat main-first.
+pub fn merge_include(main: YVal, inc: YVal) -> YVal {
+    let out = main.clone()
+    for key in ["assets", "fonts", "components", "compositions", "timelines"] {
+        let iv = yget(inc.clone(), key)
+        let mv = yget(out.clone(), key)
+        match (iv, mv) {
+            (.Some(ivv), .Some(mvv)) => {
+                let merged: YVal = match (ivv.clone(), mvv.clone()) {
+                    (.Map(_), .Map(_)) => {
+                        let r = ivv.clone()
+                        // main wins: re-set every main entry over the include map
+                        match mvv.clone() {
+                            .Map(es) => {
+                                for (k, val) in es { r = yset(r, k, val) }
+                            }
+                            _ => {}
+                        }
+                        r
+                    }
+                    (.Seq(_), .Seq(_)) => {
+                        let xs: Vec<YVal> = Vec.new()
+                        for i in 0..y_len(mvv.clone()) { xs.push(yidx(mvv.clone(), i) ?? .Null) }
+                        for i in 0..y_len(ivv.clone()) { xs.push(yidx(ivv.clone(), i) ?? .Null) }
+                        .Seq(xs)
+                    }
+                    _ => mvv.clone(),
+                }
+                out = yset(out, key, merged)
+            }
+            (.Some(ivv), .None) => { out = yset(out, key, ivv) }
+            _ => {}
+        }
+    }
+    out
+}
+
+test "yaml conversion and accessors" {
+    let v = parse_yaml_text("a: 1\nb: [10, 20]\nc:\n  - x\n  - y\nd: {x: 3, y: 4}\n") ?? .Null
+    assert ynum_or(yget(v.clone(), "a") ?? .Null, -1.0) == 1.0
+    assert y_len(yget(v.clone(), "b") ?? .Null) == 2u64
+    assert ystr(yidx(yget(v.clone(), "c") ?? .Null, 1u64) ?? .Null) == "y"
+    let (x, y) = yv2(yget(v.clone(), "d") ?? .Null, 0.0, 0.0, 100.0, 100.0, 100.0, 100.0)
+    assert x == 3.0 && y == 4.0
+}
+
+test "time/length/colour parsing" {
+    assert parse_time(.Str("500ms"), 30.0) == 0.5
+    assert parse_time(.Str("90f"), 30.0) == 3.0
+    assert parse_time(.Str("1.5m"), 30.0) == 90.0
+    assert parse_time(.Num(2.0), 30.0) == 2.0
+    assert parse_len(.Str("50%"), 200.0, 1000.0) == 100.0
+    assert parse_len(.Str("12px"), 200.0, 1000.0) == 12.0
+    let pal = parse_yaml_text("ink: \"#112233\"\nacc: \"$$ink\"\n") ?? .Null
+    let c = parse_color("$$acc", pal, 0u64) ?? (0u8, 0u8, 0u8, 0.0)
+    assert c.0 == 17u8 && c.1 == 34u8 && c.2 == 51u8
+    let (r, g, b, a) = parse_color("rgba(10, 20, 30, 0.5)", .Null, 0u64) ?? (0u8, 0u8, 0u8, 0.0)
+    assert r == 10u8 && g == 20u8 && b == 30u8 && a == 0.5
+}
+
+test "variable substitution" {
+    let vars: Map<str, str> = Map.new()
+    vars.insert("name".clone(), "Boood".clone())
+    let (text, unk) = substitute_vars("hi $${name} $$$${name} $${missing}", vars)
+    assert text == "hi Boood $${name} $${missing}"
+    assert unk.len() == 1u64 && (unk.get_cloned(0u64) ?? "") == "missing"
+}

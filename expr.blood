@@ -1,0 +1,1402 @@
+namespace motionboood
+
+// Easings, the MotionScript expression language, and animation evaluation.
+// Expressions are deterministic and evaluated per frame: `let` bindings,
+// user `fn` helpers, if/else, ternary, and the math/noise builtin library.
+
+pub fn clamp01(x: f64) -> f64 { x.clamp(0.0, 1.0) }
+
+pub fn smooth01(x: f64) -> f64 {
+    let t = clamp01(x)
+    t * t * (3.0 - 2.0 * t)
+}
+
+pub fn ease_out_back(x: f64) -> f64 {
+    let t = clamp01(x) - 1.0
+    1.0 + 2.70158 * t * t * t + 1.70158 * t * t
+}
+
+pub fn ease_out_bounce(x: f64) -> f64 {
+    let t = clamp01(x)
+    if t < 1.0 / 2.75 { return 7.5625 * t * t }
+    if t < 2.0 / 2.75 {
+        let u = t - 1.5 / 2.75
+        return 7.5625 * u * u + 0.75
+    }
+    if t < 2.5 / 2.75 {
+        let u = t - 2.25 / 2.75
+        return 7.5625 * u * u + 0.9375
+    }
+    let u = t - 2.625 / 2.75
+    7.5625 * u * u + 0.984375
+}
+
+pub fn bezier_y(x1: f64, y1: f64, x2: f64, y2: f64, x: f64) -> f64 {
+    // solve x(s)=x by bisection (monotonic for sane control points), return y(s)
+    let lo = 0.0
+    let hi = 1.0
+    for _k in 0..40u64 {
+        let mid = (lo + hi) / 2.0
+        let u = 1.0 - mid
+        let bx = 3.0 * u * u * mid * x1 + 3.0 * u * mid * mid * x2 + mid * mid * mid
+        if bx < x { lo = mid } else { hi = mid }
+    }
+    let s = (lo + hi) / 2.0
+    let u = 1.0 - s
+    3.0 * u * u * s * y1 + 3.0 * u * s * s * y2 + s * s * s
+}
+
+pub fn ease(name: str, t: f64) -> f64 {
+    let x = t.clamp(0.0, 1.0)
+    if name == "linear" { return x }
+    if name == "ease-in" { return x * x }
+    if name == "ease-out" { return 1.0 - (1.0 - x) * (1.0 - x) }
+    if name == "ease-in-out" {
+        if x < 0.5 { return 2.0 * x * x }
+        let u = -2.0 * x + 2.0
+        return 1.0 - u * u / 2.0
+    }
+    if name == "ease-in-cubic" { return x * x * x }
+    if name == "ease-out-cubic" {
+        let u = 1.0 - x
+        return 1.0 - u * u * u
+    }
+    if name == "ease-in-out-cubic" {
+        if x < 0.5 { return 4.0 * x * x * x }
+        let u = -2.0 * x + 2.0
+        return 1.0 - u * u * u / 2.0
+    }
+    if name == "ease-out-back" { return ease_out_back(x) }
+    if name == "bounce-out" { return ease_out_bounce(x) }
+    if name == "smoothstep" || name == "hermite" || name == "catmull-rom" { return smooth01(x) }
+    if name == "spring" || name == "damped-oscillation" {
+        return 1.0 - (-5.0 * x).exp() * (12.0 * x).cos()
+    }
+    if name == "step-start" { return if x > 0.0 { 1.0 } else { 0.0 } }
+    if name == "step-end" || name == "discrete" || name == "hold" || name == "constant" {
+        return if x >= 1.0 { 1.0 } else { 0.0 }
+    }
+    if name.starts_with("cubic-bezier") {
+        let inner = name[13u64..name.len() - 1u64].clone()
+        let nums = inner.split(",")
+        if nums.len() >= 4u64 {
+            let a = ynum_or(.Str(nums.get_cloned(0u64) ?? "0"), 0.0)
+            let b = ynum_or(.Str(nums.get_cloned(1u64) ?? "0"), 0.0)
+            let c = ynum_or(.Str(nums.get_cloned(2u64) ?? "1"), 1.0)
+            let d = ynum_or(.Str(nums.get_cloned(3u64) ?? "1"), 1.0)
+            return bezier_y(a, b, c, d, x)
+        }
+        return x
+    }
+    if name.starts_with("step(") || name.starts_with("step ") {
+        let inner = name[5u64..name.len() - 1u64].clone()
+        let parts = inner.split(",")
+        let n = ynum_or(.Str(parts.get_cloned(0u64) ?? "1"), 1.0).max(1.0)
+        let start_mode = parts.len() >= 2u64 && (parts.get_cloned(1u64) ?? "").contains("start")
+        if start_mode {
+            return ((x * n).floor() + 1.0).clamp(0.0, n) / n
+        }
+        if x >= 1.0 { return 1.0 }
+        return (x * n).floor() / n
+    }
+    // unknown easing names fall back to linear (MotionRust behaviour)
+    x
+}
+
+pub fn hash1(x: f64) -> f64 {
+    let v = (x * 127.1 + 311.7).sin() * 43758.5453123
+    v - v.floor()
+}
+
+pub fn hash2(x: f64, y: f64) -> f64 {
+    let v = (x * 127.1 + y * 311.7).sin() * 43758.5453123
+    v - v.floor()
+}
+
+pub fn noise1(x: f64) -> f64 {
+    let xi = x.floor()
+    let xf = x - xi
+    let u = xf * xf * (3.0 - 2.0 * xf)
+    let a = hash1(xi) * 2.0 - 1.0
+    let b = hash1(xi + 1.0) * 2.0 - 1.0
+    a + (b - a) * u
+}
+
+pub fn noise2(x: f64, y: f64) -> f64 {
+    let xi = x.floor()
+    let yi = y.floor()
+    let xf = x - xi
+    let yf = y - yi
+    let u = xf * xf * (3.0 - 2.0 * xf)
+    let v = yf * yf * (3.0 - 2.0 * yf)
+    let a = hash2(xi, yi) * 2.0 - 1.0
+    let b = hash2(xi + 1.0, yi) * 2.0 - 1.0
+    let c = hash2(xi, yi + 1.0) * 2.0 - 1.0
+    let d = hash2(xi + 1.0, yi + 1.0) * 2.0 - 1.0
+    let top = a + (b - a) * u
+    let bot = c + (d - c) * u
+    top + (bot - top) * v
+}
+
+pub fn arg_or(args: Vec<f64>, i: u64, def: f64) -> f64 {
+    args.get_cloned(i) ?? def
+}
+
+pub fn builtin_call(name: str, args: Vec<f64>) -> Option<f64> {
+    let a = arg_or(args.clone(), 0u64, 0.0)
+    let b = arg_or(args.clone(), 1u64, 0.0)
+    let c = arg_or(args.clone(), 2u64, 0.0)
+    match name {
+        "sin" => .Some(a.sin())
+        "cos" => .Some(a.cos())
+        "tan" => .Some(a.tan())
+        "asin" => .Some(a.asin())
+        "acos" => .Some(a.acos())
+        "atan" => .Some(a.atan())
+        "atan2" => .Some(a.atan2(b))
+        "abs" => .Some(a.abs())
+        "sign" => .Some(a.signum())
+        "floor" => .Some(a.floor())
+        "ceil" => .Some(a.ceil())
+        "round" => .Some(a.round())
+        "trunc" => .Some(a.trunc())
+        "fract" => .Some(a.fract())
+        "sqrt" => .Some(if a < 0.0 { 0.0 } else { a.sqrt() })
+        "hypot" => .Some(a.hypot(b))
+        "dist" => .Some(if args.len() >= 4u64 { (a - c).hypot(arg_or(args.clone(), 3u64, 0.0) - b) } else { a.hypot(b) })
+        "exp" => .Some(a.exp())
+        "exp2" => .Some((a * 0.6931471805599453).exp())
+        "log" => .Some(if a <= 0.0 { 0.0 } else { a.ln() })
+        "log10" => .Some(if a <= 0.0 { 0.0 } else { a.log10() })
+        "log2" => .Some(if a <= 0.0 { 0.0 } else { a.log2() })
+        "deg" => .Some(a * 57.29577951308232)
+        "rad" => .Some(a * 0.017453292519943295)
+        "pow" => .Some(a.pow(b))
+        "min" => {
+            let m = a
+            for i in 0..args.len() { m = m.min(arg_or(args.clone(), i, m)) }
+            .Some(m)
+        }
+        "max" => {
+            let m = a
+            for i in 0..args.len() { m = m.max(arg_or(args.clone(), i, m)) }
+            .Some(m)
+        }
+        "clamp" => .Some(a.clamp(b, c))
+        "clamp01" => .Some(clamp01(a))
+        "lerp" => .Some(a + (b - a) * c)
+        "remap" => {
+            // remap(x, in0, in1, out0, out1)
+            let d4 = arg_or(args.clone(), 3u64, 0.0)
+            let e5 = arg_or(args.clone(), 4u64, 1.0)
+            let inn = b
+            let in1 = c
+            if in1 == inn { .Some(d4) } else { .Some(d4 + (e5 - d4) * ((a - inn) / (in1 - inn))) }
+        }
+        "step" => .Some(if args.len() >= 3u64 { if c >= a { 1.0 } else { 0.0 } } else { if b >= a { 1.0 } else { 0.0 } })
+        "smoothstep" => {
+            if args.len() >= 3u64 {
+                let t = ((c - a) / (b - a).max(0.000001)).clamp(0.0, 1.0)
+                .Some(smooth01(t))
+            } else {
+                .Some(smooth01(a))
+            }
+        }
+        "ease_in" => .Some(ease("ease-in", a))
+        "ease_out" => .Some(ease("ease-out", a))
+        "ease_in_out" => .Some(ease("ease-in-out", a))
+        "mod" => {
+            if b == 0.0 { .Some(0.0) } else {
+                let r = a - b * (a / b).floor()
+                .Some(r)
+            }
+        }
+        "wrap" => {
+            // wrap(x, lo, hi)
+            let span = (c - b).abs()
+            if span == 0.0 { .Some(b) } else {
+                let r = a - b - span * ((a - b) / span).floor()
+                .Some(b + r)
+            }
+        }
+        "pingpong" => {
+            let span = b.abs()
+            if span == 0.0 { .Some(0.0) } else {
+                let m = a - (2.0 * span) * (a / (2.0 * span)).floor()
+                .Some(if m < span { m } else { 2.0 * span - m })
+            }
+        }
+        "hash" => .Some(hash1(a))
+        "hash2" => .Some(hash2(a, b))
+        "rand" | "random" => .Some(hash1(a))
+        "noise" => .Some(noise1(a))
+        "noise2" => .Some(noise2(a, b))
+        "fbm" => {
+            let oct = if args.len() >= 3u64 { arg_or(args.clone(), 2u64, 4.0) } else { b.max(1.0) }
+            let use2 = args.len() >= 3u64
+            let sum = 0.0
+            let amp = 1.0
+            let tot = 0.0
+            let freq = 1.0
+            for _k in 0..8u64 {
+                if _k.to_f64() >= oct { break }
+                if use2 {
+                    sum = sum + amp * noise2(a * freq, b * freq)
+                } else {
+                    sum = sum + amp * noise1(a * freq)
+                }
+                tot = tot + amp
+                amp = amp / 2.0
+                freq = freq * 2.0
+            }
+            .Some(if tot > 0.0 { sum / tot } else { 0.0 })
+        }
+        _ => .None,
+    }
+}
+
+pub struct Psr {
+    s: Vec<u8> = Vec.new()
+    pos: u64 = 0
+    env: Map<str, f64> = Map.new()
+    fns: Map<str, (Vec<str>, str)> = Map.new()
+    depth: u64 = 0
+    no_block: bool = false
+}
+
+pub fn psr_skip(p: Psr) -> Psr {
+    let p = p.clone()
+    let n = p.s.len()
+    for _k in 0..(n + 1u64) {
+        if p.pos >= n { break }
+        let b = p.s[p.pos]
+        if b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8 {
+            p.pos = p.pos + 1u64
+            continue
+        }
+        if b == 35u8 {
+            for _j in 0..n {
+                if p.pos >= n { break }
+                if p.s[p.pos] == 10u8 { break }
+                p.pos = p.pos + 1u64
+            }
+            continue
+        }
+        if b == 47u8 && p.pos + 1u64 < n && p.s[p.pos + 1u64] == 47u8 {
+            for _j in 0..n {
+                if p.pos >= n { break }
+                if p.s[p.pos] == 10u8 { break }
+                p.pos = p.pos + 1u64
+            }
+            continue
+        }
+        break
+    }
+    p
+}
+
+pub fn psr_peek(p: Psr) -> u8 {
+    let p = p.clone()
+    p = psr_skip(p)
+    if p.pos >= p.s.len() { 0u8 } else { p.s[p.pos] }
+}
+
+pub fn psr_starts(p: Psr, pat: str) -> bool {
+    let p = p.clone()
+    p = psr_skip(p)
+    let pb = std.bytes.of_str(pat)
+    if p.pos + pb.len() > p.s.len() { return false }
+    for i in 0..pb.len() {
+        if p.s[p.pos + i] != pb[i] { return false }
+    }
+    true
+}
+
+pub fn psr_eat(p: Psr, pat: str) -> (Psr, bool) {
+    let p = p.clone()
+    p = psr_skip(p)
+    if psr_starts(p.clone(), pat) {
+        p.pos = p.pos + std.bytes.of_str(pat).len()
+        return (p, true)
+    }
+    (p, false)
+}
+
+pub fn psr_ident(p: Psr) -> (Psr, str) {
+    let p = p.clone()
+    p = psr_skip(p)
+    let start = p.pos
+    let n = p.s.len()
+    for _k in 0..n {
+        if p.pos >= n { break }
+        let b = p.s[p.pos]
+        let ok = (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || b == 95u8 || (b >= 48u8 && b <= 57u8 && p.pos > start) || b == 46u8
+        if ok { p.pos = p.pos + 1u64 } else { break }
+    }
+    if p.pos == start { return (p, "") }
+    let part = p.s.slice(start, p.pos)
+    let text = try { std.text.from_utf8(part)? } catch { _ => return (p, "") }
+    (p, text)
+}
+
+pub fn psr_number(p: Psr) -> (Psr, f64, bool) {
+    let p = p.clone()
+    p = psr_skip(p)
+    let start = p.pos
+    let n = p.s.len()
+    for _k in 0..n {
+        if p.pos >= n { break }
+        let b = p.s[p.pos]
+        if (b >= 48u8 && b <= 57u8) || b == 46u8 || b == 101u8 || b == 69u8 || b == 43u8 || b == 45u8 {
+            p.pos = p.pos + 1u64
+        } else {
+            break
+        }
+    }
+    if p.pos == start { return (p, 0.0, false) }
+    let part = p.s.slice(start, p.pos)
+    let text = try { std.text.from_utf8(part)? } catch { _ => return (p, 0.0, false) }
+    let x = try { std.num.parse_f64(text)? } catch { _ => return (p, 0.0, false) }
+    (p, x, true)
+}
+
+pub fn parse_script(p: Psr, top: bool) -> (Psr, f64) {
+    let p = p.clone()
+    let last = 0.0
+    for _k in 0..10000u64 {
+        p = psr_skip(p)
+        if p.pos >= p.s.len() { break }
+        if p.s[p.pos] == 125u8 { break }
+        if p.s[p.pos] == 59u8 {
+            p.pos = p.pos + 1u64
+            continue
+        }
+        // let bindings
+        let save0 = p.pos
+        let (p2, id) = psr_ident(p.clone())
+        if id == "let" {
+            p = p2
+            let (p3, name) = psr_ident(p.clone())
+            p = p3
+            let (p4, _eq) = psr_eat(p.clone(), "=")
+            p = p4
+            let (p5, val) = parse_expr(p.clone(), top)
+            p = p5
+            let (p6, _sc) = psr_eat(p.clone(), ";")
+            p = p6
+            p.env.insert(name.clone(), val)
+            last = val
+            continue
+        }
+        if id == "fn" && top {
+            p = p2
+            let (p3, fname) = psr_ident(p.clone())
+            p = p3
+            // params
+            let params: Vec<str> = Vec.new()
+            let (p4, _op) = psr_eat(p.clone(), "(")
+            p = p4
+            for _j in 0..64u64 {
+                let (p5, pname) = psr_ident(p.clone())
+                p = p5
+                if pname.len() == 0u64 { break }
+                params.push(pname.clone())
+                let (p6, _cm) = psr_eat(p.clone(), ",")
+                p = p6
+                if psr_peek(p.clone()) == 41u8 { break }
+            }
+            let (p7, _cp) = psr_eat(p.clone(), ")")
+            p = p7
+            let (p8, _eq2) = psr_eat(p.clone(), "=")
+            p = p8
+            // capture body source until ';' at depth 0 (do not evaluate)
+            p = psr_skip(p)
+            let body_start = p.pos
+            let depth_par = 0i64
+            let depth_br = 0i64
+            for _j in 0..p.s.len() {
+                if p.pos >= p.s.len() { break }
+                let b = p.s[p.pos]
+                if b == 40u8 { depth_par = depth_par + 1i64 }
+                if b == 41u8 { depth_par = depth_par - 1i64 }
+                if b == 123u8 { depth_br = depth_br + 1i64 }
+                if b == 125u8 {
+                    if depth_br == 0i64 { break }
+                    depth_br = depth_br - 1i64
+                }
+                if b == 59u8 && depth_par == 0i64 && depth_br == 0i64 { break }
+                p.pos = p.pos + 1u64
+            }
+            let body_b = p.s.slice(body_start, p.pos)
+            let body = try { std.text.from_utf8(body_b)? } catch { _ => "" }
+            let (p9, _sc2) = psr_eat(p.clone(), ";")
+            p = p9
+            p.fns.insert(fname.clone(), (params, body.clone()))
+            continue
+        }
+        if id == "fn" {
+            // inline fn in a block: treat like a definition too
+            p = p2
+            let (p3, fname) = psr_ident(p.clone())
+            p = p3
+            let params: Vec<str> = Vec.new()
+            let (p4, _op) = psr_eat(p.clone(), "(")
+            p = p4
+            for _j in 0..64u64 {
+                let (p5, pname) = psr_ident(p.clone())
+                p = p5
+                if pname.len() == 0u64 { break }
+                params.push(pname.clone())
+                let (p6, _cm) = psr_eat(p.clone(), ",")
+                p = p6
+                if psr_peek(p.clone()) == 41u8 { break }
+            }
+            let (p7, _cp) = psr_eat(p.clone(), ")")
+            p = p7
+            let (p8, _eq2) = psr_eat(p.clone(), "=")
+            p = p8
+            p = psr_skip(p)
+            let body_start = p.pos
+            let dpar = 0i64
+            let dbr = 0i64
+            for _j in 0..p.s.len() {
+                if p.pos >= p.s.len() { break }
+                let b = p.s[p.pos]
+                if b == 40u8 { dpar = dpar + 1i64 }
+                if b == 41u8 { dpar = dpar - 1i64 }
+                if b == 123u8 { dbr = dbr + 1i64 }
+                if b == 125u8 {
+                    if dbr == 0i64 { break }
+                    dbr = dbr - 1i64
+                }
+                if b == 59u8 && dpar == 0i64 && dbr == 0i64 { break }
+                p.pos = p.pos + 1u64
+            }
+            let body_b = p.s.slice(body_start, p.pos)
+            let body = try { std.text.from_utf8(body_b)? } catch { _ => "" }
+            let (p9, _sc2) = psr_eat(p.clone(), ";")
+            p = p9
+            p.fns.insert(fname.clone(), (params, body.clone()))
+            continue
+        }
+        // rewind and parse a plain expression statement
+        p.pos = save0
+        let (p10, val) = parse_expr(p.clone(), top)
+        p = p10
+        last = val
+        let (p11, _sc3) = psr_eat(p.clone(), ";")
+        p = p11
+        if p.pos == save0 { break }
+    }
+    (p, last)
+}
+
+pub fn parse_expr(p: Psr, top: bool) -> (Psr, f64) {
+    let p = p.clone()
+    let (p1, lhs) = parse_or(p.clone(), top)
+    p = p1
+    let (p2, is_q) = psr_eat(p.clone(), "?")
+    if is_q {
+        p = p2
+        let (p3, a) = parse_expr(p.clone(), top)
+        p = p3
+        let (p4, _colon) = psr_eat(p.clone(), ":")
+        p = p4
+        let (p5, b) = parse_expr(p.clone(), top)
+        p = p5
+        return (p, if lhs != 0.0 { a } else { b })
+    }
+    (p, lhs)
+}
+
+pub fn parse_or(p: Psr, top: bool) -> (Psr, f64) {
+    let p = p.clone()
+    let (p1, lhs) = parse_and(p.clone(), top)
+    p = p1
+    for _k in 0..1000u64 {
+        let (p2, had) = psr_eat(p.clone(), "||")
+        if !had { break }
+        p = p2
+        let (p3, rhs) = parse_and(p.clone(), top)
+        p = p3
+        lhs = if lhs != 0.0 || rhs != 0.0 { 1.0 } else { 0.0 }
+    }
+    (p, lhs)
+}
+
+pub fn parse_and(p: Psr, top: bool) -> (Psr, f64) {
+    let p = p.clone()
+    let (p1, lhs) = parse_cmp(p.clone(), top)
+    p = p1
+    for _k in 0..1000u64 {
+        let (p2, had) = psr_eat(p.clone(), "&&")
+        if !had { break }
+        p = p2
+        let (p3, rhs) = parse_cmp(p.clone(), top)
+        p = p3
+        lhs = if lhs != 0.0 && rhs != 0.0 { 1.0 } else { 0.0 }
+    }
+    (p, lhs)
+}
+
+pub fn parse_cmp(p: Psr, top: bool) -> (Psr, f64) {
+    let p = p.clone()
+    let (p1, lhs) = parse_add(p.clone(), top)
+    p = p1
+    for _k in 0..1000u64 {
+        let saved_p = p.clone()
+        let (p2, op) = cmp_op(p.clone())
+        if op.len() == 0u64 { break }
+        p = p2
+        p = psr_skip(p)
+        if p.no_block && p.pos < p.s.len() && p.s[p.pos] == 123u8 {
+            p = saved_p
+            break
+        }
+        let (p3, rhs) = parse_add(p.clone(), top)
+        p = p3
+        lhs = match op {
+            "==" => if lhs == rhs { 1.0 } else { 0.0 }
+            "!=" => if lhs != rhs { 1.0 } else { 0.0 }
+            "<=" => if lhs <= rhs { 1.0 } else { 0.0 }
+            ">=" => if lhs >= rhs { 1.0 } else { 0.0 }
+            "<" => if lhs < rhs { 1.0 } else { 0.0 }
+            _ => if lhs > rhs { 1.0 } else { 0.0 },
+        }
+    }
+    (p, lhs)
+}
+
+pub fn cmp_op(p: Psr) -> (Psr, str) {
+    let p = p.clone()
+    p = psr_skip(p)
+    let (p2, ge) = psr_eat(p.clone(), ">=")
+    if ge { return (p2, ">=") }
+    let (p3, le) = psr_eat(p.clone(), "<=")
+    if le { return (p3, "<=") }
+    let (p4, eq) = psr_eat(p.clone(), "==")
+    if eq { return (p4, "==") }
+    let (p5, ne) = psr_eat(p.clone(), "!=")
+    if ne { return (p5, "!=") }
+    let (p6, lt) = psr_eat(p.clone(), "<")
+    if lt { return (p6, "<") }
+    let (p7, gt) = psr_eat(p.clone(), ">")
+    if gt { return (p7, ">") }
+    (p, "")
+}
+
+pub fn parse_add(p: Psr, top: bool) -> (Psr, f64) {
+    let p = p.clone()
+    let (p1, lhs) = parse_mul(p.clone(), top)
+    p = p1
+    for _k in 0..1000u64 {
+        p = psr_skip(p)
+        let saved_p = p.clone()
+        let (p2, plus) = psr_eat(p.clone(), "+")
+        if plus {
+            p = p2
+            p = psr_skip(p)
+            if p.no_block && p.pos < p.s.len() && p.s[p.pos] == 123u8 {
+                p = saved_p
+                break
+            }
+            let (p3, rhs) = parse_mul(p.clone(), top)
+            p = p3
+            lhs = lhs + rhs
+            continue
+        }
+        let (p4, minus) = psr_eat(p.clone(), "-")
+        if minus {
+            p = p4
+            p = psr_skip(p)
+            if p.no_block && p.pos < p.s.len() && p.s[p.pos] == 123u8 {
+                p = saved_p
+                break
+            }
+            let (p5, rhs) = parse_mul(p.clone(), top)
+            p = p5
+            lhs = lhs - rhs
+            continue
+        }
+        break
+    }
+    (p, lhs)
+}
+
+pub fn parse_mul(p: Psr, top: bool) -> (Psr, f64) {
+    let p = p.clone()
+    let (p1, lhs) = parse_unary(p.clone(), top)
+    p = p1
+    for _k in 0..1000u64 {
+        p = psr_skip(p)
+        if p.pos >= p.s.len() { break }
+        let saved_p = p.clone()
+        let b = p.s[p.pos]
+        if b == 42u8 {
+            let _sv = saved_p.clone()
+            p.pos = p.pos + 1u64
+            let (p2, rhs) = parse_unary(p.clone(), top)
+            p = p2
+            lhs = lhs * rhs
+            continue
+        }
+        if b == 47u8 {
+            p.pos = p.pos + 1u64
+            let (p2, rhs) = parse_unary(p.clone(), top)
+            p = p2
+            lhs = lhs / rhs
+            continue
+        }
+        if b == 37u8 {
+            p.pos = p.pos + 1u64
+            let (p2, rhs) = parse_unary(p.clone(), top)
+            p = p2
+            if rhs == 0.0 { lhs = 0.0 } else { lhs = lhs - rhs * (lhs / rhs).floor() }
+            continue
+        }
+        break
+    }
+    (p, lhs)
+}
+
+pub fn parse_unary(p: Psr, top: bool) -> (Psr, f64) {
+    let p = p.clone()
+    p = psr_skip(p)
+    let (p1, neg) = psr_eat(p.clone(), "-")
+    if neg {
+        let (p2, v) = parse_unary(p1, top)
+        return (p2, -v)
+    }
+    let (p3, not_op) = psr_eat(p.clone(), "!")
+    // careful: "!=" handled by cmp_op, only eat bare ! when not followed by =
+    if not_op {
+        let (p4, v) = parse_unary(p3, top)
+        return (p4, if v == 0.0 { 1.0 } else { 0.0 })
+    }
+    let (p5, plus) = psr_eat(p.clone(), "+")
+    if plus {
+        return parse_unary(p5, top)
+    }
+    parse_power(p, top)
+}
+
+pub fn parse_power(p: Psr, top: bool) -> (Psr, f64) {
+    let p = p.clone()
+    let (p1, base) = parse_atom(p.clone(), top)
+    p = p1
+    let (p2, had) = psr_eat(p.clone(), "^")
+    if had {
+        let (p3, ex) = parse_unary(p2, top)
+        return (p3, base.pow(ex))
+    }
+    (p, base)
+}
+
+pub fn parse_atom(p: Psr, top: bool) -> (Psr, f64) {
+    let p = p.clone()
+    p = psr_skip(p)
+    if p.pos >= p.s.len() { return (p, 0.0) }
+    let b = p.s[p.pos]
+    // block { stmts }
+    if b == 123u8 && p.no_block { return (p, 0.0) }
+    if b == 123u8 {
+        p.pos = p.pos + 1u64
+        let saved = p.env.clone()
+        let (p1, v) = parse_script(p.clone(), false)
+        p = p1
+        p.env = saved
+        let (p2, _cb) = psr_eat(p.clone(), "}")
+        return (p2, v)
+    }
+    // parenthesised
+    if b == 40u8 {
+        p.pos = p.pos + 1u64
+        let saved_nb = p.no_block
+        p.no_block = false
+        let (p1, v) = parse_expr(p.clone(), top)
+        p = p1
+        p.no_block = saved_nb
+        let (p2, _cp) = psr_eat(p.clone(), ")")
+        return (p2, v)
+    }
+    // if-expression
+    let (tstate, id) = psr_ident(p.clone())
+    if id == "if" {
+        p = tstate
+        let cond = 0.0
+        if psr_peek(p.clone()) == 40u8 {
+            p.pos = p.pos + 1u64
+            let (p1, v) = parse_expr(p.clone(), top)
+            p = p1
+            cond = v
+            let (p2, _cp) = psr_eat(p.clone(), ")")
+            p = p2
+        } else {
+            let saved_nb = p.no_block
+            p.no_block = true
+            let (p1, v) = parse_expr(p.clone(), top)
+            p = p1
+            p.no_block = saved_nb
+            cond = v
+        }
+        // then-branch: block or single expr
+        let (p_then, v_then) = parse_branch(p.clone(), top)
+        p = p_then
+        let (p2, had_else) = psr_eat(p.clone(), "else")
+        let v_else = 0.0
+        if had_else {
+            p = p2
+            // else if chains parse as a branch atom
+            let (p3, v3) = parse_branch(p.clone(), top)
+            p = p3
+            v_else = v3
+        }
+        return (p, if cond != 0.0 { v_then } else { v_else })
+    }
+    if id.len() > 0u64 {
+        p = tstate
+        // constants
+        if id == "pi" { return (p, 3.141592653589793) }
+        if id == "tau" { return (p, 6.283185307179586) }
+        if id == "e" {
+            if psr_peek(p.clone()) != 40u8 { return (p, 2.718281828459045) }
+        }
+        // call?
+        if psr_peek(p.clone()) == 40u8 {
+            p.pos = p.pos + 1u64
+            let args: Vec<f64> = Vec.new()
+            let closed = false
+            for _k in 0..64u64 {
+                if psr_peek(p.clone()) == 41u8 {
+                    p.pos = p.pos + 1u64
+                    closed = true
+                    break
+                }
+                let (p1, av) = parse_expr(p.clone(), top)
+                p = p1
+                args.push(av)
+                let (p2, _cm) = psr_eat(p.clone(), ",")
+                p = p2
+            }
+            if !closed {
+                let (p3, _cp) = psr_eat(p.clone(), ")")
+                p = p3
+            }
+            match builtin_call(id.clone(), args.clone()) {
+                .Some(v) => return (p, v)
+                .None => {}
+            }
+            // user function: re-parse body with params bound
+            match p.fns.lookup(id.clone()) {
+                .Some(def) => {
+                    if p.depth >= 64u64 { return (p, 0.0) }
+                    let (params, body) = def
+                    let sub = Psr {}
+                    sub.s = std.bytes.of_str(body.clone())
+                    sub.env = p.env.clone()
+                    sub.fns = p.fns.clone()
+                    sub.depth = p.depth + 1u64
+                    for i in 0..params.len() {
+                        let pname = params.get_cloned(i) ?? ""
+                        sub.env.insert(pname.clone(), arg_or(args.clone(), i, 0.0))
+                    }
+                    let (_sp, rv) = parse_script(sub, true)
+                    return (p, rv)
+                }
+                .None => return (p, 0.0),
+            }
+        }
+        // variable
+        let v = p.env.lookup(id.clone()) ?? 0.0
+        return (p, v)
+    }
+    // number
+    let (p1, v, _ok) = psr_number(p.clone())
+    (p1, v)
+}
+
+pub fn parse_branch(p: Psr, top: bool) -> (Psr, f64) {
+    let p = p.clone()
+    p = psr_skip(p)
+    if p.pos < p.s.len() && p.s[p.pos] == 123u8 {
+        return parse_atom(p, top)
+    }
+    parse_expr(p, top)
+}
+
+/// Evaluate a MotionScript expression with the given variable environment.
+pub fn eval_expr(src: str, env: Map<str, f64>) -> f64 {
+    let p = Psr {}
+    p.s = std.bytes.of_str(src)
+    p.env = env.clone()
+    let (_p, v) = parse_script(p.clone(), true)
+    v
+}
+
+pub fn base_env(time: f64, duration: f64, fps: f64, value: f64, iteration: f64) -> Map<str, f64> {
+    let env: Map<str, f64> = Map.new()
+    env.insert("time".clone(), time)
+    env.insert("t".clone(), time)
+    env.insert("duration".clone(), duration)
+    let prog = if duration > 0.0 { (time / duration).clamp(0.0, 1.0) } else { 0.0 }
+    env.insert("progress".clone(), prog)
+    env.insert("fps".clone(), fps)
+    env.insert("frame".clone(), (time * fps).floor())
+    env.insert("value".clone(), value)
+    env.insert("iteration".clone(), iteration)
+    env
+}
+
+// ---- animation evaluation ----
+
+pub struct OState {
+    pos: (f64, f64)
+    size: (f64, f64)
+    scale: (f64, f64)
+    rotation: f64
+    opacity: f64
+    stroke_width: f64
+    fill: Option<(u8, u8, u8, f64)>
+    stroke_c: Option<(u8, u8, u8, f64)>
+    color: Option<(u8, u8, u8, f64)>
+    morph: f64
+    path_override: str
+    has_path_override: bool
+}
+
+pub fn OState.bare() -> OState {
+    OState { pos: (0.0, 0.0), size: (0.0, 0.0), scale: (1.0, 1.0), rotation: 0.0, opacity: 1.0, stroke_width: 1.0, fill: .None, stroke_c: .None, color: .None, morph: -1.0, path_override: "", has_path_override: false }
+}
+
+pub fn base_state(o: Obj) -> OState {
+    let st = OState.bare()
+    st.pos = o.pos
+    st.size = o.size
+    st.scale = o.scale
+    st.rotation = o.rotation
+    st.opacity = o.opacity
+    st.stroke_width = o.style.stroke_width
+    st.fill = o.style.fill
+    if st.fill is .None && o.style.gradient is .None && o.style.pattern is .None && o.style.strokes.len() == 0u64 {
+        // unfilled shapes default to no fill paint in the renderer unless a fill exists
+    }
+    st.stroke_c = o.style.stroke
+    st.color = o.style.color
+    st.morph = o.morph
+    st
+}
+
+/// Returns (progress 0..1 eased-ready raw fraction, started, iteration).
+pub fn anim_progress(a: Anim, t: f64) -> (f64, bool, f64) {
+    let local = t - a.start - a.delay
+    if local < 0.0 { return (0.0, false, 0.0) }
+    let dur = if a.duration > 0.0 { a.duration } else { 0.000001 }
+    let cyc = local / dur
+    let iter = cyc.floor()
+    let frac = cyc - iter
+    if a.repeat >= 0.0 && cyc >= a.repeat {
+        iter = (a.repeat - 1.0).max(0.0)
+        frac = 1.0
+    }
+    if a.yoyo && iter.to_u64() % 2u64 == 1u64 { frac = 1.0 - frac }
+    if a.reverse { frac = 1.0 - frac }
+    if a.preset == "pulse" || a.preset == "shake" || a.preset == "spin" {
+        // loop-friendly presets keep raw cycle fraction across repeats
+    }
+    (frac, true, iter)
+}
+
+pub fn lerp_num(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
+
+pub fn lerp_v2(a: (f64, f64), b: (f64, f64), t: f64) -> (f64, f64) {
+    (lerp_num(a.0, b.0, t), lerp_num(a.1, b.1, t))
+}
+
+pub fn lerp_u8(x: u8, y: u8, t: f64) -> u8 {
+    (lerp_num(x.to_f64(), y.to_f64(), t).clamp(0.0, 255.0)).to_u8()
+}
+
+pub fn lerp_col(a: (u8, u8, u8, f64), b: (u8, u8, u8, f64), t: f64) -> (u8, u8, u8, f64) {
+    (lerp_u8(a.0, b.0, t), lerp_u8(a.1, b.1, t), lerp_u8(a.2, b.2, t), lerp_num(a.3, b.3, t).clamp(0.0, 1.0))
+}
+
+pub fn val_as_num(v: YVal, fb: f64) -> f64 {
+    match v {
+        .Num(x) => x
+        .Str(s) => {
+            let (x, _r) = parse_num_prefix(s.clone())
+            x
+        }
+        _ => fb,
+    }
+}
+
+pub fn val_as_v2(v: YVal, fb: (f64, f64)) -> (f64, f64) {
+    match v.clone() {
+        .Seq(_) => {
+            let a = val_as_num(yidx(v.clone(), 0u64) ?? .Null, fb.0)
+            let b = val_as_num(yidx(v.clone(), 1u64) ?? .Null, fb.1)
+            (a, b)
+        }
+        .Map(_) => {
+            let a = val_as_num(yget(v.clone(), "x") ?? yget(v.clone(), "width") ?? .Null, fb.0)
+            let b = val_as_num(yget(v.clone(), "y") ?? yget(v.clone(), "height") ?? .Null, fb.1)
+            (a, b)
+        }
+        .Num(_) => {
+            let x = val_as_num(v.clone(), fb.0)
+            (x, x)
+        }
+        _ => fb,
+    }
+}
+
+pub fn val_as_col(v: YVal, palette: YVal, fb: (u8, u8, u8, f64)) -> (u8, u8, u8, f64) {
+    match v.clone() {
+        .Str(s) => parse_color(s.clone(), palette, 0u64) ?? fb,
+        .Seq(_) => parse_rgba_arr(v.clone(), palette.clone()) ?? fb,
+        _ => fb,
+    }
+}
+
+pub fn byte_to_str(b: u8) -> str {
+    let v = Vec.filled(1u64, b)
+    try { std.text.from_utf8(v)? } catch { _ => "" }
+}
+
+pub fn lerp_path_str(a_s: str, b_s: str, t: f64) -> str {
+    let an = path_numbers(a_s.clone())
+    let bn = path_numbers(b_s.clone())
+    if an.len() != bn.len() || an.len() == 0u64 { return a_s.clone() }
+    let bv = std.bytes.of_str(b_s)
+    let out = ""
+    let num_idx = 0u64
+    let i = 0u64
+    for _k in 0..(bv.len() + 1u64) {
+        if i >= bv.len() { break }
+        let bch = bv[i]
+        let isdig = (bch >= 48u8 && bch <= 57u8) || bch == 46u8 || bch == 45u8
+        if isdig {
+            let a_val = an.get_cloned(num_idx) ?? 0.0
+            let b_val = bn.get_cloned(num_idx) ?? a_val
+            out.push("${lerp_num(a_val, b_val, t)}")
+            num_idx = num_idx + 1u64
+            // skip the number in a
+            let ab = std.bytes.of_str(a_s.clone())
+            for _j in 0..ab.len() {
+                if i >= bv.len() { break }
+                let bb = bv[i]
+                if (bb >= 48u8 && bb <= 57u8) || bb == 46u8 || bb == 45u8 { i = i + 1u64 } else { break }
+            }
+        } else {
+            out = "${out}${byte_to_str(bch)}"
+            i = i + 1u64
+        }
+    }
+    out.clone()
+}
+
+pub fn path_numbers(s: str) -> Vec<f64> {
+    let out: Vec<f64> = Vec.new()
+    let b = std.bytes.of_str(s)
+    let i = 0u64
+    for _k in 0..(b.len() + 1u64) {
+        if i >= b.len() { break }
+        let ch = b[i]
+        if (ch >= 48u8 && ch <= 57u8) || ch == 45u8 {
+            let start = i
+            i = i + 1u64
+            for _j in 0..b.len() {
+                if i >= b.len() { break }
+                let c2 = b[i]
+                if (c2 >= 48u8 && c2 <= 57u8) || c2 == 46u8 { i = i + 1u64 } else { break }
+            }
+            let part = b.slice(start, i)
+            let text = try { std.text.from_utf8(part)? } catch { _ => continue }
+            let x = try { std.num.parse_f64(text)? } catch { _ => continue }
+            out.push(x)
+        } else {
+            i = i + 1u64
+        }
+    }
+    out
+}
+
+pub fn kf_eval_num(kfs: Vec<KF>, local: f64, fb: f64) -> f64 {
+    if kfs.len() == 0u64 { return fb }
+    let first = kfs.get_cloned(0u64) ?? KF {}
+    if local <= first.time { return val_as_num(first.value.clone(), fb) }
+    for i in 1..kfs.len() {
+        let cur = kfs.get_cloned(i) ?? KF {}
+        if local <= cur.time {
+            let prev = kfs.get_cloned(i - 1u64) ?? KF {}
+            let span = (cur.time - prev.time).max(0.000001)
+            let p = ((local - prev.time) / span).clamp(0.0, 1.0)
+            let ename = if prev.easing.len() > 0u64 { prev.easing.clone() } else { "linear" }
+            let e = ease(ename, p)
+            return lerp_num(val_as_num(prev.value.clone(), fb), val_as_num(cur.value.clone(), fb), e)
+        }
+    }
+    let last = kfs.get_cloned(kfs.len() - 1u64) ?? KF {}
+    val_as_num(last.value.clone(), fb)
+}
+
+pub fn kf_eval_v2(kfs: Vec<KF>, local: f64, fb: (f64, f64)) -> (f64, f64) {
+    if kfs.len() == 0u64 { return fb }
+    let first = kfs.get_cloned(0u64) ?? KF {}
+    if local <= first.time { return val_as_v2(first.value.clone(), fb) }
+    for i in 1..kfs.len() {
+        let cur = kfs.get_cloned(i) ?? KF {}
+        if local <= cur.time {
+            let prev = kfs.get_cloned(i - 1u64) ?? KF {}
+            let span = (cur.time - prev.time).max(0.000001)
+            let p = ((local - prev.time) / span).clamp(0.0, 1.0)
+            let ename = if prev.easing.len() > 0u64 { prev.easing.clone() } else { "linear" }
+            let e = ease(ename, p)
+            return lerp_v2(val_as_v2(prev.value.clone(), fb), val_as_v2(cur.value.clone(), fb), e)
+        }
+    }
+    let last = kfs.get_cloned(kfs.len() - 1u64) ?? KF {}
+    val_as_v2(last.value.clone(), fb)
+}
+
+pub fn kf_eval_col(kfs: Vec<KF>, local: f64, palette: YVal, fb: (u8, u8, u8, f64)) -> (u8, u8, u8, f64) {
+    if kfs.len() == 0u64 { return fb }
+    let first = kfs.get_cloned(0u64) ?? KF {}
+    if local <= first.time { return val_as_col(first.value.clone(), palette.clone(), fb) }
+    for i in 1..kfs.len() {
+        let cur = kfs.get_cloned(i) ?? KF {}
+        if local <= cur.time {
+            let prev = kfs.get_cloned(i - 1u64) ?? KF {}
+            let span = (cur.time - prev.time).max(0.000001)
+            let p = ((local - prev.time) / span).clamp(0.0, 1.0)
+            let ename = if prev.easing.len() > 0u64 { prev.easing.clone() } else { "linear" }
+            let e = ease(ename, p)
+            return lerp_col(val_as_col(prev.value.clone(), palette.clone(), fb), val_as_col(cur.value.clone(), palette.clone(), fb), e)
+        }
+    }
+    let last = kfs.get_cloned(kfs.len() - 1u64) ?? KF {}
+    val_as_col(last.value.clone(), palette.clone(), fb)
+}
+
+pub fn kf_eval_path(kfs: Vec<KF>, local: f64, fb: str) -> str {
+    if kfs.len() == 0u64 { return fb.clone() }
+    let first = kfs.get_cloned(0u64) ?? KF {}
+    if local <= first.time { return ystr(first.value.clone()) }
+    for i in 1..kfs.len() {
+        let cur = kfs.get_cloned(i) ?? KF {}
+        if local <= cur.time {
+            let prev = kfs.get_cloned(i - 1u64) ?? KF {}
+            let span = (cur.time - prev.time).max(0.000001)
+            let p = ((local - prev.time) / span).clamp(0.0, 1.0)
+            let ename = if prev.easing.len() > 0u64 { prev.easing.clone() } else { "linear" }
+            return lerp_path_str(ystr(prev.value.clone()), ystr(cur.value.clone()), ease(ename, p))
+        }
+    }
+    let last = kfs.get_cloned(kfs.len() - 1u64) ?? KF {}
+    ystr(last.value.clone())
+}
+
+/// Current scalar value of an animatable property (for expression `value`).
+pub fn prop_scalar(st: OState, prop: str) -> f64 {
+    match prop {
+        "x" | "position.x" => st.pos.0
+        "y" | "position.y" => st.pos.1
+        "width" | "size.width" => st.size.0
+        "height" | "size.height" => st.size.1
+        "rotation" | "rotation.x" | "rotation.y" | "rotation.z" | "rotation_deg" => st.rotation
+        "opacity" | "alpha" => st.opacity
+        "stroke_width" => st.stroke_width
+        "scale" | "scale.x" => st.scale.0
+        "scale.y" => st.scale.1
+        _ => 0.0,
+    }
+}
+
+pub fn set_scalar(st: OState, prop: str, mode: str, from: f64, v: f64) -> OState {
+    let s = st.clone()
+    let val = if mode == "add" { prop_scalar(s.clone(), prop) + (v - from) } else if mode == "multiply" {
+        let cur = prop_scalar(s.clone(), prop)
+        if from != 0.0 { cur * (v / from) } else { v }
+    } else { v }
+    match prop {
+        "x" | "position.x" => { s.pos = (val, s.pos.1) }
+        "y" | "position.y" => { s.pos = (s.pos.0, val) }
+        "width" | "size.width" => { s.size = (val.max(0.0), s.size.1) }
+        "height" | "size.height" => { s.size = (s.size.0, val.max(0.0)) }
+        "rotation" | "rotation.x" | "rotation.y" | "rotation.z" | "rotation_deg" => { s.rotation = val }
+        "opacity" | "alpha" => { s.opacity = val.clamp(0.0, 1.0) }
+        "stroke_width" => { s.stroke_width = val.max(0.0) }
+        "scale" | "scale.x" => { s.scale = (val, s.scale.1) }
+        "scale.y" => { s.scale = (s.scale.0, val) }
+        "scale.z" => {}
+        _ => {}
+    }
+    s
+}
+
+pub fn apply_one(st: OState, base: OState, a: Anim, t: f64, fps: f64, dur: f64, palette: YVal) -> OState {
+    let (frac, started, iter) = anim_progress(a.clone(), t)
+    let local = (t - a.start - a.delay).max(0.0)
+    let prop = a.property.clone()
+    // presets expand to a synthetic tween against the base state
+    if a.preset.len() > 0u64 {
+        let amt = if a.amount >= 0.0 { a.amount } else { 120.0 }
+        let p = frac
+        match a.preset.clone() {
+            "fade-in" => return set_scalar(st.clone(), "opacity", "replace", 0.0, ease(a.easing.clone(), p))
+            "fade-out" => return set_scalar(st.clone(), "opacity", "replace", 1.0, 1.0 - ease(a.easing.clone(), p))
+            "slide-in-left" => return with_pos(st.clone(), base.pos.0 - amt * (1.0 - ease(a.easing.clone(), p)), st.pos.1)
+            "slide-in-right" => return with_pos(st.clone(), base.pos.0 + amt * (1.0 - ease(a.easing.clone(), p)), st.pos.1)
+            "slide-in-up" => return with_pos(st.clone(), st.pos.0, base.pos.1 + amt * (1.0 - ease(a.easing.clone(), p)))
+            "slide-in-down" => return with_pos(st.clone(), st.pos.0, base.pos.1 - amt * (1.0 - ease(a.easing.clone(), p)))
+            "pop-in" => {
+                let e = ease_out_back(p)
+                let s = st.clone()
+                s.scale = (base.scale.0 * e.max(0.001), base.scale.1 * e.max(0.001))
+                return s
+            }
+            "pulse" => {
+                let peak = if a.amount >= 0.0 { a.amount } else { 1.15 }
+                let f = 1.0 + (peak - 1.0) * (p * 3.141592653589793).sin()
+                let s = st.clone()
+                s.scale = (base.scale.0 * f, base.scale.1 * f)
+                return s
+            }
+            "spin" => {
+                let deg = if a.amount >= 0.0 { a.amount } else { 360.0 }
+                let s = st.clone()
+                s.rotation = base.rotation + deg * p
+                return s
+            }
+            "bounce-in" => {
+                let e = ease_out_bounce(p)
+                return with_pos(st.clone(), st.pos.0, base.pos.1 - amt * (1.0 - e))
+            }
+            "shake" => {
+                let mag = if a.amount >= 0.0 { a.amount } else { 16.0 }
+                let off = (p * 40.0).sin() * (1.0 - p) * mag
+                return with_pos(st.clone(), base.pos.0 + off, st.pos.1)
+            }
+            _ => {}
+        }
+    }
+    let is_color_prop = prop == "fill" || prop == "color" || prop == "stroke"
+    let is_v2_prop = prop == "position" || prop == "size" || prop == "scale" || prop == "anchor"
+    let is_path_prop = prop == "path"
+    if a.has_expression {
+        let cur = prop_scalar(st.clone(), prop.clone())
+        let env = base_env(t, dur, fps, cur, iter)
+        let v = eval_expr(a.expression.clone(), env)
+        if is_color_prop {
+            // expressions produce a scalar (usually alpha-ish); keep via replace on opacity fallback
+            let s = st.clone()
+            s.opacity = v.clamp(0.0, 1.0)
+            return s
+        }
+        if is_v2_prop {
+            let s = st.clone()
+            if prop == "position" { s.pos = (v, s.pos.1) }
+            if prop == "size" { s.size = (v.max(0.0), s.size.1) }
+            if prop == "scale" { s.scale = (v, v) }
+            return s
+        }
+        if is_path_prop { return st.clone() }
+        return set_scalar(st.clone(), prop.clone(), a.composition.clone(), cur, v)
+    }
+    if a.keyframes.len() > 0u64 {
+        if is_color_prop {
+            let fb = if prop == "fill" { st.fill ?? (255u8, 255u8, 255u8, 1.0) } else if prop == "stroke" { st.stroke_c ?? (0u8, 0u8, 0u8, 1.0) } else { st.color ?? (255u8, 255u8, 255u8, 1.0) }
+            let c = kf_eval_col(a.keyframes.clone(), local, palette.clone(), fb)
+            let s = st.clone()
+            if prop == "fill" { s.fill = .Some(c) }
+            if prop == "stroke" { s.stroke_c = .Some(c) }
+            if prop == "color" { s.color = .Some(c) }
+            return s
+        }
+        if is_path_prop {
+            let s = st.clone()
+            s.path_override = kf_eval_path(a.keyframes.clone(), local, "".clone())
+            s.has_path_override = true
+            return s
+        }
+        if is_v2_prop {
+            let fb = if prop == "position" { st.pos } else if prop == "size" { st.size } else { st.scale }
+            let v = kf_eval_v2(a.keyframes.clone(), local, fb)
+            let s = st.clone()
+            if prop == "position" { s.pos = v }
+            if prop == "size" { s.size = (v.0.max(0.0), v.1.max(0.0)) }
+            if prop == "scale" { s.scale = v }
+            return s
+        }
+        let cur = prop_scalar(st.clone(), prop.clone())
+        let v = kf_eval_num(a.keyframes.clone(), local, cur)
+        return set_scalar(st.clone(), prop.clone(), a.composition.clone(), cur, v)
+    }
+    // plain tween (also the pre-start hold: progress 0 selects `from`)
+    let e = ease(a.easing.clone(), frac)
+    if is_color_prop {
+        let from_c: (u8, u8, u8, f64) = if prop == "fill" { st.fill ?? (255u8, 255u8, 255u8, 1.0) } else if prop == "stroke" { st.stroke_c ?? (0u8, 0u8, 0u8, 1.0) } else { st.color ?? (255u8, 255u8, 255u8, 1.0) }
+        let to_c = val_as_col(a.to.clone(), palette.clone(), from_c)
+        let from_cc = val_as_col(a.from.clone(), palette.clone(), from_c)
+        let c = lerp_col(from_cc, to_c, e)
+        let s = st.clone()
+        if prop == "fill" { s.fill = .Some(c) }
+        if prop == "stroke" { s.stroke_c = .Some(c) }
+        if prop == "color" { s.color = .Some(c) }
+        return s
+    }
+    if is_path_prop {
+        let s = st.clone()
+        s.path_override = lerp_path_str(ystr(a.from.clone()), ystr(a.to.clone()), e)
+        s.has_path_override = true
+        return s
+    }
+    if is_v2_prop {
+        let fb = if prop == "position" { st.pos } else if prop == "size" { st.size } else { st.scale }
+        let from_v = val_as_v2(a.from.clone(), fb)
+        let to_v = val_as_v2(a.to.clone(), fb)
+        let v = lerp_v2(from_v, to_v, e)
+        let s = st.clone()
+        if a.composition == "add" {
+            if prop == "position" { s.pos = (st.pos.0 + (v.0 - from_v.0), st.pos.1 + (v.1 - from_v.1)) }
+            if prop == "size" { s.size = (st.size.0 + (v.0 - from_v.0), st.size.1 + (v.1 - from_v.1)) }
+            if prop == "scale" { s.scale = (st.scale.0 + (v.0 - from_v.0), st.scale.1 + (v.1 - from_v.1)) }
+            return s
+        }
+        if prop == "position" { s.pos = v }
+        if prop == "size" { s.size = (v.0.max(0.0), v.1.max(0.0)) }
+        if prop == "scale" { s.scale = v }
+        return s
+    }
+    let cur = prop_scalar(st.clone(), prop.clone())
+    let from_v = if a.has_from { val_as_num(a.from.clone(), cur) } else { cur }
+    let to_v = val_as_num(a.to.clone(), from_v)
+    let v = lerp_num(from_v, to_v, e)
+    let _ = started
+    set_scalar(st.clone(), prop.clone(), a.composition.clone(), from_v, v)
+}
+
+pub fn with_pos(st: OState, x: f64, y: f64) -> OState {
+    let s = st.clone()
+    s.pos = (x, y)
+    s
+}
+
+pub fn apply_anims(o: Obj, t: f64, fps: f64, dur: f64, palette: YVal) -> OState {
+    let base = base_state(o)
+    let st = base.clone()
+    for a in o.anims {
+        st = apply_one(st.clone(), base.clone(), a, t, fps, dur, palette.clone())
+    }
+    st.opacity = st.opacity.clamp(0.0, 1.0)
+    st
+}
+
+/// Animated scalar effect parameter at time t (animate points win over static).
+pub fn effect_param_at(e: Effect, name: str, t: f64) -> f64 {
+    let base = effect_param(e.clone(), name) ?? 0.0
+    for i in 0..e.animate.len() {
+        let (k, pts) = e.animate.get_cloned(i) ?? ("", Vec.new())
+        if k != name { continue }
+        if pts.len() == 0u64 { return base }
+        let first = pts.get_cloned(0u64) ?? (0.0, base)
+        if t <= first.0 { return first.1 }
+        for j in 1..pts.len() {
+            let cur = pts.get_cloned(j) ?? (0.0, base)
+            if t <= cur.0 {
+                let prev = pts.get_cloned(j - 1u64) ?? (0.0, base)
+                let span = (cur.0 - prev.0).max(0.000001)
+                let p = ((t - prev.0) / span).clamp(0.0, 1.0)
+                return lerp_num(prev.1, cur.1, p)
+            }
+        }
+        let last = pts.get_cloned(pts.len() - 1u64) ?? (0.0, base)
+        return last.1
+    }
+    base
+}
+
+pub struct CamState {
+    zoom: f64
+    target: (f64, f64)
+    position: (f64, f64)
+    rotation: f64
+}
+
+pub fn eval_camera(cam: Camera, cw: f64, ch: f64, t: f64, fps: f64, dur: f64) -> CamState {
+    let st = CamState { zoom: cam.zoom, target: cam.target, position: cam.position, rotation: cam.rotation }
+    if !cam.has_target { st.target = (cw / 2.0, ch / 2.0) }
+    for a in cam.animate.clone() {
+        let (frac, _started, iter) = anim_progress(a.clone(), t)
+        let prop = a.property.clone()
+        let cur = if prop == "camera.zoom" { st.zoom } else if prop == "camera.rotation.z" || prop == "camera.rotation" { st.rotation } else if prop == "camera.position.x" { st.position.0 } else if prop == "camera.position.y" { st.position.1 } else if prop == "camera.target.x" { st.target.0 } else if prop == "camera.target.y" { st.target.1 } else { 0.0 }
+        let v = if a.has_expression {
+            eval_expr(a.expression.clone(), base_env(t, dur, fps, cur, iter))
+        } else if a.keyframes.len() > 0u64 {
+            let local = (t - a.start - a.delay).max(0.0)
+            kf_eval_num(a.keyframes.clone(), local, cur)
+        } else {
+            let from_v = if a.has_from { val_as_num(a.from.clone(), cur) } else { cur }
+            let to_v = val_as_num(a.to.clone(), from_v)
+            lerp_num(from_v, to_v, ease(a.easing.clone(), frac))
+        }
+        if prop == "camera.zoom" && v > 0.0 { st.zoom = v }
+        if prop == "camera.rotation.z" || prop == "camera.rotation" { st.rotation = v }
+        if prop == "camera.position.x" { st.position = (v, st.position.1) }
+        if prop == "camera.position.y" { st.position = (st.position.0, v) }
+        if prop == "camera.position" { st.position = (v, st.position.1) }
+        if prop == "camera.target.x" { st.target = (v, st.target.1) }
+        if prop == "camera.target.y" { st.target = (st.target.0, v) }
+        if prop == "camera.target" { st.target = (v, st.target.1) }
+    }
+    st
+}
+
+test "easings" {
+    assert ease("linear", 0.5) == 0.5
+    assert ease("ease-out", 0.5) == 0.75
+    assert ease("ease-in-cubic", 0.5) == 0.125
+    assert ease("nonsense-name", 0.25) == 0.25
+    let b = ease("cubic-bezier(0.42, 0, 0.58, 1)", 0.5)
+    assert b > 0.49 && b < 0.51
+    assert ease("step(2)", 0.25) == 0.0
+    assert ease("step(2)", 0.75) == 0.5
+}
+
+test "expressions" {
+    let env = base_env(2.0, 4.0, 30.0, 7.0, 0.0)
+    let sv = eval_expr("80 + 40*sin(time*2)", env.clone())
+    assert sv > 49.0 && sv < 50.5
+    assert eval_expr("if time < 3 { 10 } else { 20 }", env.clone()) == 10.0
+    assert eval_expr("time > 3 ? 1 : 2", env.clone()) == 2.0
+    assert eval_expr("fn bump(x) = x * 2; bump(21)", env.clone()) == 42.0
+    assert eval_expr("let q = 5; { let q = 9; q } + q", env.clone()) == 14.0
+    assert eval_expr("clamp(2, 0, 1) + max(1, 5, 2)", env.clone()) == 6.0
+    assert eval_expr("value + progress * 10", env.clone()) == 12.0
+    let h = eval_expr("hash(3)", env.clone())
+    assert h >= 0.0 && h < 1.0
+    assert eval_expr("hash(3)", env.clone()) == h
+}
+
+test "tween and keyframes evaluate" {
+    let a = Anim {}
+    a.property = "x"
+    a.from = .Num(0.0)
+    a.has_from = true
+    a.to = .Num(100.0)
+    a.start = 0.0
+    a.duration = 2.0
+    a.easing = "linear"
+    let (p, started, _i) = anim_progress(a.clone(), 1.0)
+    assert started && p == 0.5
+    let (p2, started2, _i2) = anim_progress(a.clone(), -1.0)
+    assert !started2 && p2 == 0.0
+    let st = OState.bare()
+    st.pos = (0.0, 0.0)
+    let out = apply_one(st.clone(), st.clone(), a.clone(), 1.0, 30.0, 4.0, .Null)
+    assert out.pos.0 == 50.0
+    // hold at end with repeat 1
+    let out2 = apply_one(st.clone(), st.clone(), a.clone(), 99.0, 30.0, 4.0, .Null)
+    assert out2.pos.0 == 100.0
+}

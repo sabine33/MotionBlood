@@ -1,0 +1,91 @@
+schema: motionrust/v1
+validation: strict
+project:
+  name: "MotionBoood Demo"
+  settings:
+    width: 640
+    height: 360
+    fps: 30
+    duration: 4s
+    background: "#0b1020"
+    color:
+      palette:
+        ink: "#f8fafc"
+        sky: "#38bdf8"
+        coral: "#fb7185"
+variables:
+  title: "HELLO MOTIONBOOOD"
+compositions:
+  - id: main
+    camera:
+      zoom: 1.0
+      animate:
+        - {property: camera.zoom, from: 1.0, to: 1.12, start: 0s, duration: 4s, easing: ease-in-out}
+    effects:
+      - {type: vignette, amount: 0.32, radius: 0.55, softness: 0.45}
+      - {type: grain, amount: 0.03, seed: 11}
+    layers:
+      - id: stage
+        objects:
+          - id: panel
+            type: rounded-rect
+            position: [60, 70]
+            size: [220, 140]
+            corner_radius: 18
+            style:
+              fill: "#16233f"
+              stroke: "$sky"
+              stroke_width: 2
+            animations:
+              - {property: x, from: 60, to: 340, start: 0s, duration: 3s, easing: ease-out}
+              - {property: opacity, from: 0, to: 1, start: 0s, duration: 0.8s, easing: ease-out}
+          - id: sun
+            type: circle
+            anchor: center
+            position: [320, 120]
+            size: [110, 110]
+            style:
+              gradient:
+                type: radial
+                center: ["50%", "50%"]
+                radius: "50%"
+                stops:
+                  - {offset: 0.0, color: "#ffd166"}
+                  - {offset: 1.0, color: "#f4845f"}
+            animations:
+              - {property: y, from: 120, to: 80, start: 0s, duration: 4s, easing: ease-in-out, yoyo: true, repeat: infinite}
+          - id: star
+            type: star
+            anchor: center
+            pivot: center
+            position: [480, 240]
+            size: [90, 90]
+            style: {fill: "#ffd166", stroke: "#7c2d12", stroke_width: 2}
+            animations:
+              - {property: rotation, from: 0, to: 360, start: 0s, duration: 4s, easing: linear, repeat: infinite}
+          - id: orbit
+            type: circle
+            anchor: center
+            position: [320, 180]
+            size: [14, 14]
+            style: {fill: "$coral"}
+            animations:
+              - property: x
+                start: 0s
+                duration: 4s
+                expression: "320 + 180*cos(time*1.7)"
+              - property: y
+                start: 0s
+                duration: 4s
+                expression: "190 + 70*sin(time*1.7)"
+          - id: title
+            type: text
+            text: "${title}"
+            anchor: center
+            position: [320, 310]
+            text_reveal: {mode: characters, start: 0.4s, duration: 1.6s}
+            style:
+              font_size: 28
+              color: "$ink"
+              align: center
+              letter_spacing: 2

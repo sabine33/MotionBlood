@@ -1,0 +1,65 @@
+schema: motionrust/v1
+validation: strict
+default_timeline: film
+project:
+  name: "MotionBoood Timeline Demo"
+  settings: {width: 640, height: 360, fps: 30, duration: 6s, background: "#0b1020"}
+compositions:
+  - id: intro
+    duration: 3s
+    background: "#0b1020"
+    layers:
+      - id: stage
+        objects:
+          - id: orb
+            type: circle
+            anchor: center
+            position: [320, 180]
+            size: [60, 60]
+            style: {fill: "#38bdf8"}
+            animations:
+              - {property: scale, from: 0.2, to: 1.6, start: 0s, duration: 1.2s, easing: ease-out}
+              - {property: opacity, from: 0, to: 1, start: 0s, duration: 0.6s, easing: ease-out}
+          - id: hello
+            type: text
+            text: "INTRO"
+            anchor: center
+            position: [320, 300]
+            style: {font_size: 28, color: "#f8fafc", align: center}
+            animations:
+              - {preset: slide-in-up, start: 0.3s, duration: 0.7s, amount: 60}
+  - id: outro
+    duration: 3s
+    background: "#10151f"
+    layers:
+      - id: stage
+        objects:
+          - id: ring
+            type: circle
+            anchor: center
+            position: [320, 160]
+            size: [150, 150]
+            style:
+              stroke: "#fb7185"
+              stroke_width: 6
+              dash: [18, 10]
+            animations:
+              - {property: rotation, from: 0, to: 180, start: 0s, duration: 3s, easing: linear}
+          - id: bye
+            type: text
+            text: "OUTRO"
+            anchor: center
+            position: [320, 300]
+            style: {font_size: 28, color: "#f8fafc", align: center}
+            animations:
+              - {preset: fade-in, start: 0.2s, duration: 0.8s}
+timelines:
+  - id: film
+    duration: 6s
+    work_area: {start: 0s, end: 6s}
+    tracks:
+      - id: picture
+        order: 0
+        clips:
+          - {id: c1, composition: intro, start: 0s, duration: 3s}
+          - {id: c2, composition: outro, start: 3s, duration: 3s}

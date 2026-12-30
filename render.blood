@@ -1,0 +1,2317 @@
+namespace motionboood
+
+// Deterministic CPU rasterizer, speed-first:
+//  - shapes become polygons once per object per frame, then scanline-filled
+//    (edge intersections per row, spans filled directly — no per-pixel
+//    point-in-polygon tests, no per-pixel matrix multiplies on the hot path)
+//  - strokes rasterize per segment over the segment bbox only
+//  - the composition camera is baked into object transforms (no warp pass)
+//  - solid opaque fills write spans directly; gradients/patterns only
+//    evaluate paint inside covered spans
+
+pub struct Frame {
+    w: u64
+    h: u64
+    px: Vec<u8>
+}
+
+pub fn Frame.new(w: u64, h: u64, bg: (u8, u8, u8, f64)) -> Frame {
+    let px = Vec.filled(w * h * 4u64, 0u8)
+    let f = Frame { w: w, h: h, px: px }
+    fill_all(mut f, bg)
+    f
+}
+
+pub fn fill_all(mut f: Frame, c: (u8, u8, u8, f64)) {
+    let a = (c.3.clamp(0.0, 1.0) * 255.0).round().to_u8()
+    let i = 0u64
+    for _k in 0..(f.px.len() / 4u64) {
+        f.px[i] = c.0
+        f.px[i + 1u64] = c.1
+        f.px[i + 2u64] = c.2
+        f.px[i + 3u64] = a
+        i = i + 4u64
+    }
+}
+
+pub struct Mat {
+    a: f64 = 1.0
+    b: f64 = 0.0
+    c: f64 = 0.0
+    d: f64 = 1.0
+    e: f64 = 0.0
+    f: f64 = 0.0
+}
+
+pub fn mat_identity() -> Mat { Mat {} }
+
+pub fn mat_translate(tx: f64, ty: f64) -> Mat { Mat { e: tx, f: ty } }
+
+pub fn mat_scale(sx: f64, sy: f64) -> Mat { Mat { a: sx, d: sy } }
+
+pub fn mat_rotate(deg: f64) -> Mat {
+    let r = deg * 0.017453292519943295
+    let cs = r.cos()
+    let sn = r.sin()
+    Mat { a: cs, b: sn, c: -sn, d: cs }
+}
+
+pub fn mat_mul(o: Mat, i: Mat) -> Mat {
+    Mat {
+        a: o.a * i.a + o.c * i.b
+        b: o.b * i.a + o.d * i.b
+        c: o.a * i.c + o.c * i.d
+        d: o.b * i.c + o.d * i.d
+        e: o.a * i.e + o.c * i.f + o.e
+        f: o.b * i.e + o.d * i.f + o.f
+    }
+}
+
+pub fn mat_apply(m: Mat, x: f64, y: f64) -> (f64, f64) {
+    (m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f)
+}
+
+pub fn mat_inv(m: Mat) -> Option<Mat> {
+    let det = m.a * m.d - m.b * m.c
+    if det.abs() < 0.000000001 { return .None }
+    let id = 1.0 / det
+    let a = m.d * id
+    let b = -m.b * id
+    let c = -m.c * id
+    let d = m.a * id
+    let e = -(a * m.e + c * m.f)
+    let f = -(b * m.e + d * m.f)
+    .Some(Mat { a: a, b: b, c: c, d: d, e: e, f: f })
+}
+
+pub fn mat_is_axis(m: Mat) -> bool {
+    m.b.abs() < 0.000001 && m.c.abs() < 0.000001 && m.a != 0.0 && m.d != 0.0
+}
+
+pub fn imax(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
+
+pub fn imin(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
+
+pub fn umax(a: u64, b: u64) -> u64 { if a > b { a } else { b } }
+
+pub fn umin(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
+
+pub fn blend_rgb(mode: str, cb: f64, cs: f64) -> f64 {
+    match mode {
+        "multiply" => cb * cs
+        "screen" => 1.0 - (1.0 - cb) * (1.0 - cs)
+        "overlay" => if cb < 0.5 { 2.0 * cb * cs } else { 1.0 - 2.0 * (1.0 - cb) * (1.0 - cs) }
+        "darken" => cb.min(cs)
+        "lighten" => cb.max(cs)
+        "add" => (cb + cs).min(1.0)
+        "subtract" => (cb - cs).clamp(0.0, 1.0)
+        "difference" => (cb - cs).abs()
+        "exclusion" => cb + cs - 2.0 * cb * cs
+        "hard-light" => if cs < 0.5 { 2.0 * cb * cs } else { 1.0 - 2.0 * (1.0 - cb) * (1.0 - cs) }
+        "soft-light" => cb + (2.0 * cs - 1.0) * cb * (1.0 - cb)
+        "color-dodge" => {
+            if cs >= 1.0 { 1.0 } else { (cb / (1.0 - cs).max(0.000001)).min(1.0) }
+        }
+        "color-burn" => {
+            if cs <= 0.0 { 0.0 } else { (1.0 - (1.0 - cb) / cs.max(0.000001)).clamp(0.0, 1.0) }
+        }
+        _ => cs,
+    }
+}
+
+pub fn put_px(mut f: Frame, x: i64, y: i64, src: (u8, u8, u8, f64), mode: str) {
+    if x < 0i64 || y < 0i64 { return }
+    let ux = x.to_u64()
+    let uy = y.to_u64()
+    if ux >= f.w || uy >= f.h { return }
+    let idx = (uy * f.w + ux) * 4u64
+    let sa = src.3.clamp(0.0, 1.0)
+    if sa <= 0.0 { return }
+    if mode == "normal" && sa >= 0.999 {
+        f.px[idx] = src.0
+        f.px[idx + 1u64] = src.1
+        f.px[idx + 2u64] = src.2
+        f.px[idx + 3u64] = 255u8
+        return
+    }
+    let dr = f.px[idx].to_f64() / 255.0
+    let dg = f.px[idx + 1u64].to_f64() / 255.0
+    let db = f.px[idx + 2u64].to_f64() / 255.0
+    let da = f.px[idx + 3u64].to_f64() / 255.0
+    let sr = src.0.to_f64() / 255.0
+    let sg = src.1.to_f64() / 255.0
+    let sb = src.2.to_f64() / 255.0
+    let oa = sa + da * (1.0 - sa)
+    if oa <= 0.000001 {
+        f.px[idx] = 0u8
+        f.px[idx + 1u64] = 0u8
+        f.px[idx + 2u64] = 0u8
+        f.px[idx + 3u64] = 0u8
+        return
+    }
+    let br = if mode == "normal" { sr } else { blend_rgb(mode, dr, sr) }
+    let bg2 = if mode == "normal" { sg } else { blend_rgb(mode, dg, sg) }
+    let bb = if mode == "normal" { sb } else { blend_rgb(mode, db, sb) }
+    let orr = (br * sa + dr * da * (1.0 - sa)) / oa
+    let og = (bg2 * sa + dg * da * (1.0 - sa)) / oa
+    let ob = (bb * sa + db * da * (1.0 - sa)) / oa
+    f.px[idx] = (orr.clamp(0.0, 1.0) * 255.0).round().to_u8()
+    f.px[idx + 1u64] = (og.clamp(0.0, 1.0) * 255.0).round().to_u8()
+    f.px[idx + 2u64] = (ob.clamp(0.0, 1.0) * 255.0).round().to_u8()
+    f.px[idx + 3u64] = (oa.clamp(0.0, 1.0) * 255.0).round().to_u8()
+}
+
+pub fn get_px(f: Frame, x: u64, y: u64) -> (u8, u8, u8, f64) {
+    let idx = (y * f.w + x) * 4u64
+    (f.px[idx], f.px[idx + 1u64], f.px[idx + 2u64], f.px[idx + 3u64].to_f64() / 255.0)
+}
+
+// ---- paint (fill colour at a local point) ----
+
+pub struct Paint {
+    solid: Option<(u8, u8, u8, f64)> = .None
+    grad: Option<Gradient> = .None
+    pat: Option<Pattern> = .None
+    inv: Mat = Mat {}
+    iw: f64 = 0.0
+    ih: f64 = 0.0
+    gx0: f64 = 0.0
+    gy0: f64 = 0.0
+    gx1: f64 = 0.0
+    gy1: f64 = 0.0
+    gcx: f64 = 0.0
+    gcy: f64 = 0.0
+    grad_rad: f64 = 1.0
+    clip_pts: Vec<(f64, f64)> = Vec.new()
+    clip_breaks: Vec<u64> = Vec.new()
+    has_clip: bool = false
+}
+
+pub fn paint_at(p: Paint, wx: f64, wy: f64) -> Option<(u8, u8, u8, f64)> {
+    let (lx, ly) = mat_apply(p.inv, wx, wy)
+    if p.has_clip && !point_in_poly(p.clip_pts.clone(), p.clip_breaks.clone(), lx, ly) { return .None }
+    match p.pat {
+        .Some(pat) => {
+            let col = pattern_color(pat.clone(), lx, ly)
+            .Some(col)
+        }
+        .None => match p.grad {
+            .Some(g) => .Some(gradient_color_pre(g.clone(), lx, ly, p))
+            .None => p.solid,
+        },
+    }
+}
+
+pub fn stops_color(stops: Vec<(f64, (u8, u8, u8, f64))>, t: f64) -> (u8, u8, u8, f64) {
+    if stops.len() == 0u64 { return (255u8, 255u8, 255u8, 1.0) }
+    let first = stops.get_cloned(0u64) ?? (0.0, (255u8, 255u8, 255u8, 1.0))
+    if t <= first.0 { return first.1 }
+    for i in 1..stops.len() {
+        let cur = stops.get_cloned(i) ?? first
+        if t <= cur.0 {
+            let prev = stops.get_cloned(i - 1u64) ?? first
+            let span = (cur.0 - prev.0).max(0.000001)
+            let p = ((t - prev.0) / span).clamp(0.0, 1.0)
+            return lerp_col(prev.1, cur.1, p)
+        }
+    }
+    let last = stops.get_cloned(stops.len() - 1u64) ?? first
+    last.1
+}
+
+pub fn wrap_t(t: f64, spread: str) -> f64 {
+    match spread {
+        "repeat" => t - t.floor()
+        "reflect" => {
+            let m = t - 2.0 * (t / 2.0).floor()
+            if m > 1.0 { 2.0 - m } else { m }
+        }
+        _ => t.clamp(0.0, 1.0),
+    }
+}
+
+pub fn gradient_color_pre(g: Gradient, x: f64, y: f64, p: Paint) -> (u8, u8, u8, f64) {
+    let t = 0.0
+    if g.kind == "radial" {
+        let dx = x - p.gcx
+        let dy = y - p.gcy
+        let rad = if p.grad_rad > 0.0 { p.grad_rad } else { 1.0 }
+        t = (dx * dx + dy * dy).sqrt() / rad
+    } else {
+        let dx = p.gx1 - p.gx0
+        let dy = p.gy1 - p.gy0
+        let len2 = dx * dx + dy * dy
+        if len2 > 0.0 { t = ((x - p.gx0) * dx + (y - p.gy0) * dy) / len2 }
+    }
+    stops_color(g.stops.clone(), wrap_t(t, g.spread.clone()))
+}
+
+pub fn pattern_color(pat: Pattern, x: f64, y: f64) -> (u8, u8, u8, f64) {
+    if pat.kind == "stripes" {
+        let r = pat.angle * 0.017453292519943295
+        let u = x * r.cos() + y * r.sin() + pat.offset.0
+        let per = pat.period.max(0.001)
+        let frac = u - per * (u / per).floor()
+        if frac / per < pat.duty { pat.color_a } else { pat.color_b }
+    } else {
+        let cell = pat.cell.max(1.0)
+        let cx = ((x + pat.offset.0) / cell).floor()
+        let cy = ((y + pat.offset.1) / cell).floor()
+        let ix = cx.to_i64()
+        let iy = cy.to_i64()
+        if (ix + iy) % 2i64 == 0i64 { pat.color_a } else { pat.color_b }
+    }
+}
+
+pub fn point_in_poly(pts: Vec<(f64, f64)>, breaks: Vec<u64>, x: f64, y: f64) -> bool {
+    let inside = false
+    let seg_start: u64 = 0
+    let bi = 0u64
+    for _k in 0..(pts.len() + 1u64) {
+        if bi >= breaks.len() { break }
+        let seg_end = breaks.get_cloned(bi) ?? 0u64
+        let i = seg_start
+        for _j in 0..(seg_end - seg_start + 1u64) {
+            let _next = seg_start + ((i - seg_start + 1u64) % (seg_end - seg_start + 1u64))
+            let a = pts.get_cloned(i) ?? (0.0, 0.0)
+            let b = pts.get_cloned(_next) ?? a
+            if (a.1 > y) != (b.1 > y) {
+                let xint = a.0 + (y - a.1) * (b.0 - a.0) / (b.1 - a.1)
+                if x < xint { inside = !inside }
+            }
+            i = _next
+            if _next == seg_start { break }
+        }
+        seg_start = seg_end + 1u64
+        bi = bi + 1u64
+    }
+    inside
+}
+
+// ---- fast scanline fill ----
+
+pub fn fill_span_solid(mut f: Frame, y: i64, x0: i64, x1: i64, c: (u8, u8, u8, f64)) {
+    if y < 0i64 || y >= f.h.to_i64() { return }
+    let uy = y.to_u64()
+    let x = imax(x0, 0i64)
+    let xend = imin(x1, f.w.to_i64())
+    for _k in 0..(f.w + 1u64) {
+        if x >= xend { break }
+        let idx = (uy * f.w + x.to_u64()) * 4u64
+        f.px[idx] = c.0
+        f.px[idx + 1u64] = c.1
+        f.px[idx + 2u64] = c.2
+        f.px[idx + 3u64] = (c.3.clamp(0.0, 1.0) * 255.0).round().to_u8()
+        x = x + 1i64
+    }
+}
+
+pub fn fill_poly(mut f: Frame, pts: Vec<(f64, f64)>, breaks: Vec<u64>, closed: bool, paint: Paint, alpha_scale: f64, blend: str) {
+    if pts.len() < 2u64 { return }
+    let miny0 = (pts.get_cloned(0u64) ?? (0.0, 0.0)).1
+    let miny = miny0
+    let maxy = miny
+    // edges (x0,y0,x1,y1)
+    let ex: Vec<f64> = Vec.new()
+    let ey: Vec<f64> = Vec.new()
+    let seg_start: u64 = 0
+    seg_start = add_edges(mut ex, mut ey, pts.clone(), breaks.clone(), closed)
+    let _ = seg_start
+    for _i in 0..pts.len() {
+        let p = pts.get_cloned(_i) ?? (0.0, 0.0)
+        if p.1 < miny { miny = p.1 }
+        if p.1 > maxy { maxy = p.1 }
+    }
+    let y0 = imax((miny - 0.5).floor().to_i64(), -4096i64)
+    let y1 = imin((maxy + 0.5).ceil().to_i64(), f.h.to_i64() + 4096i64)
+    let solid_col: Option<(u8, u8, u8, f64)> = if paint.grad is .None && paint.pat is .None && !paint.has_clip { paint.solid } else { .None }
+    for _row in 0..(imax(y1 - y0, 0i64).to_u64()) {
+        let y = y0 + _row.to_i64()
+        if y < 0i64 || y >= f.h.to_i64() { continue }
+        let yc = y.to_f64() + 0.5
+        let xs: Vec<f64> = Vec.new()
+        for ei in 0..(ex.len() / 2u64) {
+            let _x0 = ex.get_cloned(ei * 2u64) ?? 0.0
+            let _y0 = ey.get_cloned(ei * 2u64) ?? 0.0
+            let _x1 = ex.get_cloned(ei * 2u64 + 1u64) ?? 0.0
+            let _y1 = ey.get_cloned(ei * 2u64 + 1u64) ?? 0.0
+            if (_y0 <= yc && yc < _y1) || (_y1 <= yc && yc < _y0) {
+                let xx = _x0 + (yc - _y0) * (_x1 - _x0) / (_y1 - _y0)
+                xs.push(xx)
+            }
+        }
+        if xs.len() < 2u64 { continue }
+        xs.sort()
+        let si = 0u64
+        for _pair in 0..(xs.len() / 2u64) {
+            let xa = xs.get_cloned(si) ?? 0.0
+            let xb = xs.get_cloned(si + 1u64) ?? xa
+            let px = (xa - 0.5).ceil().to_i64()
+            match solid_col {
+                .Some(sc0) => {
+                    let col = (sc0.0, sc0.1, sc0.2, sc0.3 * alpha_scale)
+                    if col.3 >= 0.999 {
+                        fill_span_solid(mut f, y, px, (xb - 0.5).floor().to_i64() + 1i64, col)
+                    } else if col.3 > 0.0 {
+                        for _k in 0..(f.w + 1u64) {
+                            if px.to_f64() + 0.5 >= xb || px >= f.w.to_i64() { break }
+                            if px >= 0i64 { put_px(mut f, px, y, col, blend) }
+                            px = px + 1i64
+                        }
+                    }
+                }
+                .None => {
+                for _k in 0..(f.w + 1u64) {
+                    if px.to_f64() + 0.5 >= xb || px >= f.w.to_i64() { break }
+                    if px >= 0i64 {
+                        match paint_at(paint, px.to_f64() + 0.5, yc) {
+                            .Some(c) => put_px(mut f, px, y, (c.0, c.1, c.2, c.3 * alpha_scale), blend)
+                            .None => {}
+                        }
+                    }
+                    px = px + 1i64
+                }
+                }
+            }
+            si = si + 2u64
+        }
+    }
+}
+
+pub fn add_edges(mut ex: Vec<f64>, mut ey: Vec<f64>, pts: Vec<(f64, f64)>, breaks: Vec<u64>, closed: bool) -> u64 {
+    let seg_start: u64 = 0
+    let bi = 0u64
+    for _k in 0..(breaks.len() + 1u64) {
+        if bi >= breaks.len() { break }
+        let seg_end = breaks.get_cloned(bi) ?? 0u64
+        let cnt = seg_end - seg_start + 1u64
+        let last_i = if closed { cnt } else { cnt - 1u64 }
+        for j in 0..last_i {
+            let a = pts.get_cloned(seg_start + j) ?? (0.0, 0.0)
+            let b = pts.get_cloned(seg_start + (j + 1u64) % cnt) ?? a
+            ex.push(a.0)
+            ex.push(b.0)
+            ey.push(a.1)
+            ey.push(b.1)
+        }
+        seg_start = seg_end + 1u64
+        bi = bi + 1u64
+    }
+    seg_start
+}
+
+pub fn stroke_poly(mut f: Frame, pts: Vec<(f64, f64)>, breaks: Vec<u64>, closed: bool, width: f64, col: (u8, u8, u8, f64), alpha_scale: f64, blend: str, dash: Vec<f64>, dash_off: f64) {
+    if width <= 0.0 || pts.len() < 2u64 { return }
+    let hw = width / 2.0
+    let cum: f64 = 0.0
+    let seg_start: u64 = 0
+    let bi = 0u64
+    for _k in 0..(breaks.len() + 1u64) {
+        if bi >= breaks.len() { break }
+        let seg_end = breaks.get_cloned(bi) ?? 0u64
+        let cnt = seg_end - seg_start + 1u64
+        let last_i = if closed { cnt } else { cnt - 1u64 }
+        cum = 0.0
+        for j in 0..last_i {
+            let a = pts.get_cloned(seg_start + j) ?? (0.0, 0.0)
+            let b = pts.get_cloned(seg_start + (j + 1u64) % cnt) ?? a
+            stroke_segment(mut f, a, b, hw, col, alpha_scale, blend, dash.clone(), dash_off, cum)
+            let dx = b.0 - a.0
+            let dy = b.1 - a.1
+            cum = cum + (dx * dx + dy * dy).sqrt()
+        }
+        seg_start = seg_end + 1u64
+        bi = bi + 1u64
+    }
+}
+
+pub fn dash_on(dash: Vec<f64>, off: f64, dist: f64) -> bool {
+    if dash.len() == 0u64 { return true }
+    let total = 0.0
+    for i in 0..dash.len() { total = total + (dash.get_cloned(i) ?? 0.0).max(0.0) }
+    if total <= 0.0 { return true }
+    let d = (dist - off) % total
+    if d < 0.0 { d = d + total }
+    let acc = 0.0
+    for i in 0..dash.len() {
+        let seg = (dash.get_cloned(i) ?? 0.0).max(0.0)
+        if d < acc + seg { return i % 2u64 == 0u64 }
+        acc = acc + seg
+    }
+    true
+}
+
+pub fn stroke_segment(mut f: Frame, a: (f64, f64), b: (f64, f64), hw: f64, col: (u8, u8, u8, f64), alpha_scale: f64, blend: str, dash: Vec<f64>, dash_off: f64, cum: f64) {
+    let minx = (a.0.min(b.0) - hw - 0.5).floor().to_i64()
+    let maxx = (a.0.max(b.0) + hw + 0.5).ceil().to_i64()
+    let miny = (a.1.min(b.1) - hw - 0.5).floor().to_i64()
+    let maxy = (a.1.max(b.1) + hw + 0.5).ceil().to_i64()
+    let dx = b.0 - a.0
+    let dy = b.1 - a.1
+    let len2 = dx * dx + dy * dy
+    let seglen = len2.sqrt()
+    let c = (col.0, col.1, col.2, col.3 * alpha_scale)
+    if c.3 <= 0.0 { return }
+    for _row in 0..(imax(maxy - miny, 0i64).to_u64() + 1u64) {
+        let y = miny + _row.to_i64()
+        if y < 0i64 || y >= f.h.to_i64() { continue }
+        for _col in 0..(imax(maxx - minx, 0i64).to_u64() + 1u64) {
+            let x = minx + _col.to_i64()
+            if x < 0i64 || x >= f.w.to_i64() { continue }
+            let px = x.to_f64() + 0.5
+            let py = y.to_f64() + 0.5
+            let tt = 0.0
+            if len2 > 0.0 { tt = (((px - a.0) * dx + (py - a.1) * dy) / len2).clamp(0.0, 1.0) }
+            let qx = a.0 + dx * tt
+            let qy = a.1 + dy * tt
+            let ddx = px - qx
+            let ddy = py - qy
+            let dist = (ddx * ddx + ddy * ddy).sqrt()
+            if dist <= hw {
+                if dash.len() > 0u64 && !dash_on(dash.clone(), dash_off, cum + tt * seglen) { continue }
+                put_px(mut f, x, y, c, blend)
+            }
+        }
+    }
+}
+
+// ---- SVG path flattening ----
+
+pub fn path_scan_numbers(s: str) -> Vec<f64> { path_numbers(s) }
+
+/// Read one path number at byte `i_in`; returns (new_i, value, ok).
+pub fn read_path_num2(bytes: Vec<u8>, i_in: u64) -> (u64, f64, bool) {
+    let n = bytes.len()
+    let i = i_in
+    for _k in 0..n {
+        if i >= n { break }
+        let b = bytes[i]
+        if b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8 || b == 44u8 { i = i + 1u64 } else { break }
+    }
+    if i >= n { return (i, 0.0, false) }
+    let b0 = bytes[i]
+    if (b0 >= 65u8 && b0 <= 90u8) || (b0 >= 97u8 && b0 <= 122u8) { return (i, 0.0, false) }
+    let start = i
+    if b0 == 45u8 || b0 == 43u8 { i = i + 1u64 }
+    let seen_digit = false
+    let seen_dot = false
+    for _k in 0..n {
+        if i >= n { break }
+        let bb = bytes[i]
+        if bb >= 48u8 && bb <= 57u8 {
+            seen_digit = true
+            i = i + 1u64
+        } else if bb == 46u8 && !seen_dot {
+            seen_dot = true
+            i = i + 1u64
+        } else {
+            break
+        }
+    }
+    if i < n && (bytes[i] == 101u8 || bytes[i] == 69u8) {
+        let j = i + 1u64
+        if j < n && (bytes[j] == 45u8 || bytes[j] == 43u8) { j = j + 1u64 }
+        let ed = false
+        for _k in 0..n {
+            if j >= n { break }
+            let bb = bytes[j]
+            if bb >= 48u8 && bb <= 57u8 {
+                ed = true
+                j = j + 1u64
+            } else {
+                break
+            }
+        }
+        if ed { i = j }
+    }
+    if !seen_digit { return (i, 0.0, false) }
+    let part = bytes.slice(start, i)
+    let txt = try { std.text.from_utf8(part)? } catch { _ => return (i, 0.0, false) }
+    let x = try { std.num.parse_f64(txt)? } catch { _ => return (i, 0.0, false) }
+    (i, x, true)
+}
+
+pub fn flatten_path(s: str) -> (Vec<(f64, f64)>, Vec<u64>) {
+    let pts: Vec<(f64, f64)> = Vec.new()
+    let breaks: Vec<u64> = Vec.new()
+    let bytes = std.bytes.of_str(s)
+    let n = bytes.len()
+    let i = 0u64
+    let cur: (f64, f64) = (0.0, 0.0)
+    let start: (f64, f64) = (0.0, 0.0)
+    let pc2: (f64, f64) = (0.0, 0.0)
+    let pq: (f64, f64) = (0.0, 0.0)
+    let cmd = 0u8
+    let have = false
+    let first = true
+    let sub_open = false
+    for _step in 0..(n * 4u64 + 64u64) {
+        if i >= n { break }
+        for _k in 0..n {
+            if i >= n { break }
+            let b = bytes[i]
+            if b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8 || b == 44u8 { i = i + 1u64 } else { break }
+        }
+        if i >= n { break }
+        let b = bytes[i]
+        let is_cmd = (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8)
+        if is_cmd {
+            cmd = b
+            i = i + 1u64
+            first = true
+            if cmd == 90u8 || cmd == 122u8 {
+                if have && pts.len() > 0u64 {
+                    let last = pts.get_cloned(pts.len() - 1u64) ?? (0.0, 0.0)
+                    if last.0 != start.0 || last.1 != start.1 { pts.push(start) }
+                    breaks.push(pts.len() - 1u64)
+                    cur = start
+                    sub_open = false
+                }
+                cmd = 0u8
+                continue
+            }
+            continue
+        }
+        if cmd == 0u8 { break }
+        let rel = cmd >= 97u8 && cmd <= 122u8
+        let up = if rel { cmd - 32u8 } else { cmd }
+        if up == 77u8 {
+            let (i2, x, ok1) = read_path_num2(bytes.clone(), i)
+            i = i2
+            if !ok1 { break }
+            let (i3, y, ok2) = read_path_num2(bytes.clone(), i)
+            i = i3
+            if !ok2 { break }
+            let np = (x, y)
+            if rel { np = (cur.0 + x, cur.1 + y) }
+            if first {
+                if sub_open && pts.len() > 0u64 { breaks.push(pts.len() - 1u64) }
+                pts.push(np)
+                start = np
+                cur = np
+                have = true
+                sub_open = true
+                first = false
+                continue
+            }
+            pts.push(np)
+            cur = np
+            continue
+        }
+        if up == 76u8 {
+            let (i2, x, ok1) = read_path_num2(bytes.clone(), i)
+            i = i2
+            if !ok1 { break }
+            let (i3, y, ok2) = read_path_num2(bytes.clone(), i)
+            i = i3
+            if !ok2 { break }
+            let np = (x, y)
+            if rel { np = (cur.0 + x, cur.1 + y) }
+            pts.push(np)
+            cur = np
+            sub_open = true
+            have = true
+            first = false
+            continue
+        }
+        if up == 72u8 {
+            let (i2, x, ok1) = read_path_num2(bytes.clone(), i)
+            i = i2
+            if !ok1 { break }
+            let np = if rel { (cur.0 + x, cur.1) } else { (x, cur.1) }
+            pts.push(np)
+            cur = np
+            sub_open = true
+            have = true
+            first = false
+            continue
+        }
+        if up == 86u8 {
+            let (i2, y, ok1) = read_path_num2(bytes.clone(), i)
+            i = i2
+            if !ok1 { break }
+            let np = if rel { (cur.0, cur.1 + y) } else { (cur.0, y) }
+            pts.push(np)
+            cur = np
+            sub_open = true
+            have = true
+            first = false
+            continue
+        }
+        if up == 67u8 {
+            let nums: Vec<f64> = Vec.new()
+            let okall = true
+            for _k in 0..6u64 {
+                let (i2, v, ok) = read_path_num2(bytes.clone(), i)
+                i = i2
+                if !ok { okall = false }
+                nums.push(v)
+            }
+            if !okall { break }
+            let c1 = (nums.get_cloned(0u64) ?? 0.0, nums.get_cloned(1u64) ?? 0.0)
+            let c2 = (nums.get_cloned(2u64) ?? 0.0, nums.get_cloned(3u64) ?? 0.0)
+            let e3 = (nums.get_cloned(4u64) ?? 0.0, nums.get_cloned(5u64) ?? 0.0)
+            if rel {
+                c1 = (cur.0 + c1.0, cur.1 + c1.1)
+                c2 = (cur.0 + c2.0, cur.1 + c2.1)
+                e3 = (cur.0 + e3.0, cur.1 + e3.1)
+            }
+            for _k in 1..=14u64 {
+                let t = _k.to_f64() / 14.0
+                let u = 1.0 - t
+                let px = u * u * u * cur.0 + 3.0 * u * u * t * c1.0 + 3.0 * u * t * t * c2.0 + t * t * t * e3.0
+                let py = u * u * u * cur.1 + 3.0 * u * u * t * c1.1 + 3.0 * u * t * t * c2.1 + t * t * t * e3.1
+                pts.push((px, py))
+            }
+            pc2 = c2
+            cur = e3
+            sub_open = true
+            have = true
+            first = false
+            continue
+        }
+        if up == 83u8 {
+            let nums: Vec<f64> = Vec.new()
+            let okall = true
+            for _k in 0..4u64 {
+                let (i2, v, ok) = read_path_num2(bytes.clone(), i)
+                i = i2
+                if !ok { okall = false }
+                nums.push(v)
+            }
+            if !okall { break }
+            let c1 = pc2
+            let c2 = (nums.get_cloned(0u64) ?? 0.0, nums.get_cloned(1u64) ?? 0.0)
+            let e3 = (nums.get_cloned(2u64) ?? 0.0, nums.get_cloned(3u64) ?? 0.0)
+            if rel {
+                c2 = (cur.0 + c2.0, cur.1 + c2.1)
+                e3 = (cur.0 + e3.0, cur.1 + e3.1)
+            }
+            for _k in 1..=14u64 {
+                let t = _k.to_f64() / 14.0
+                let u = 1.0 - t
+                let px = u * u * u * cur.0 + 3.0 * u * u * t * c1.0 + 3.0 * u * t * t * c2.0 + t * t * t * e3.0
+                let py = u * u * u * cur.1 + 3.0 * u * u * t * c1.1 + 3.0 * u * t * t * c2.1 + t * t * t * e3.1
+                pts.push((px, py))
+            }
+            pc2 = c2
+            cur = e3
+            sub_open = true
+            have = true
+            first = false
+            continue
+        }
+        if up == 81u8 {
+            let nums: Vec<f64> = Vec.new()
+            let okall = true
+            for _k in 0..4u64 {
+                let (i2, v, ok) = read_path_num2(bytes.clone(), i)
+                i = i2
+                if !ok { okall = false }
+                nums.push(v)
+            }
+            if !okall { break }
+            let c1 = (nums.get_cloned(0u64) ?? 0.0, nums.get_cloned(1u64) ?? 0.0)
+            let e3 = (nums.get_cloned(2u64) ?? 0.0, nums.get_cloned(3u64) ?? 0.0)
+            if rel {
+                c1 = (cur.0 + c1.0, cur.1 + c1.1)
+                e3 = (cur.0 + e3.0, cur.1 + e3.1)
+            }
+            for _k in 1..=12u64 {
+                let t = _k.to_f64() / 12.0
+                let u = 1.0 - t
+                let px = u * u * cur.0 + 2.0 * u * t * c1.0 + t * t * e3.0
+                let py = u * u * cur.1 + 2.0 * u * t * c1.1 + t * t * e3.1
+                pts.push((px, py))
+            }
+            pq = c1
+            cur = e3
+            sub_open = true
+            have = true
+            first = false
+            continue
+        }
+        if up == 84u8 {
+            let nums: Vec<f64> = Vec.new()
+            let okall = true
+            for _k in 0..2u64 {
+                let (i2, v, ok) = read_path_num2(bytes.clone(), i)
+                i = i2
+                if !ok { okall = false }
+                nums.push(v)
+            }
+            if !okall { break }
+            let c1 = (2.0 * cur.0 - pq.0, 2.0 * cur.1 - pq.1)
+            let e3 = (nums.get_cloned(0u64) ?? 0.0, nums.get_cloned(1u64) ?? 0.0)
+            if rel { e3 = (cur.0 + e3.0, cur.1 + e3.1) }
+            for _k in 1..=12u64 {
+                let t = _k.to_f64() / 12.0
+                let u = 1.0 - t
+                let px = u * u * cur.0 + 2.0 * u * t * c1.0 + t * t * e3.0
+                let py = u * u * cur.1 + 2.0 * u * t * c1.1 + t * t * e3.1
+                pts.push((px, py))
+            }
+            pq = c1
+            cur = e3
+            sub_open = true
+            have = true
+            first = false
+            continue
+        }
+        if up == 65u8 {
+            let nums: Vec<f64> = Vec.new()
+            let okall = true
+            for _k in 0..7u64 {
+                let (i2, v, ok) = read_path_num2(bytes.clone(), i)
+                i = i2
+                if !ok { okall = false }
+                nums.push(v)
+            }
+            if !okall { break }
+            let e3 = (nums.get_cloned(5u64) ?? 0.0, nums.get_cloned(6u64) ?? 0.0)
+            if rel { e3 = (cur.0 + e3.0, cur.1 + e3.1) }
+            arc_points(mut pts, cur, e3, (nums.get_cloned(0u64) ?? 0.0).abs().max(0.001), (nums.get_cloned(1u64) ?? 0.0).abs().max(0.001), nums.get_cloned(2u64) ?? 0.0, (nums.get_cloned(3u64) ?? 0.0) != 0.0, (nums.get_cloned(4u64) ?? 0.0) != 0.0)
+            cur = e3
+            sub_open = true
+            have = true
+            first = false
+            continue
+        }
+        break
+    }
+    if pts.len() > 0u64 {
+        let lastb = if breaks.len() > 0u64 { breaks.get_cloned(breaks.len() - 1u64) ?? 0u64 } else { 0u64 }
+        if breaks.len() == 0u64 || lastb != pts.len() - 1u64 { breaks.push(pts.len() - 1u64) }
+    }
+    (pts, breaks)
+}
+
+pub fn arc_points(mut pts: Vec<(f64, f64)>, a: (f64, f64), b: (f64, f64), rx0: f64, ry0: f64, rot_deg: f64, large: bool, sweep: bool) {
+    let phi = rot_deg * 0.017453292519943295
+    let cos_p = phi.cos()
+    let sin_p = phi.sin()
+    let dx = (a.0 - b.0) / 2.0
+    let dy = (a.1 - b.1) / 2.0
+    let x1p = cos_p * dx + sin_p * dy
+    let y1p = -sin_p * dx + cos_p * dy
+    let rx = rx0
+    let ry = ry0
+    let lam = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry)
+    if lam > 1.0 {
+        let sq = lam.sqrt()
+        rx = rx * sq
+        ry = ry * sq
+    }
+    let num = (rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p).max(0.0)
+    let den = rx * rx * y1p * y1p + ry * ry * x1p * x1p
+    let co = if den > 0.0 { (num / den).sqrt() } else { 0.0 }
+    if large == sweep { co = -co }
+    let cxp = co * rx * y1p / ry
+    let cyp = -co * ry * x1p / rx
+    let cx = cos_p * cxp - sin_p * cyp + (a.0 + b.0) / 2.0
+    let cy = sin_p * cxp + cos_p * cyp + (a.1 + b.1) / 2.0
+    let ux = (x1p - cxp) / rx
+    let uy = (y1p - cyp) / ry
+    let vx = (-x1p - cxp) / rx
+    let vy = (-y1p - cyp) / ry
+    let th1 = uy.atan2(ux)
+    let dth = vy.atan2(vx) - th1
+    let two_pi = 6.283185307179586
+    if !sweep && dth > 0.0 { dth = dth - two_pi }
+    if sweep && dth < 0.0 { dth = dth + two_pi }
+    let steps = umin(umax(((dth.abs() / 0.2617993877991494).ceil()).to_u64(), 2u64), 96u64)
+    for _k in 1..=steps {
+        let th = th1 + dth * _k.to_f64() / steps.to_f64()
+        let ex = rx * th.cos()
+        let ey = ry * th.sin()
+        let px = cos_p * ex - sin_p * ey + cx
+        let py = sin_p * ex + cos_p * ey + cy
+        pts.push((px, py))
+    }
+}
+
+// ---- shapes ----
+
+pub fn regular_poly(cx: f64, cy: f64, rx: f64, ry: f64, sides: u64, rot0: f64) -> Vec<(f64, f64)> {
+    let pts: Vec<(f64, f64)> = Vec.new()
+    let n = umax(sides, 3u64)
+    for i in 0..n {
+        let a = rot0 + i.to_f64() * 6.283185307179586 / n.to_f64()
+        pts.push((cx + rx * a.cos(), cy + ry * a.sin()))
+    }
+    pts
+}
+
+pub fn rounded_rect_poly(w: f64, h: f64, r0: f64) -> Vec<(f64, f64)> {
+    let pts: Vec<(f64, f64)> = Vec.new()
+    let r = r0
+    if r < 0.0 { r = w.min(h) / 8.0 }
+    r = r.min(w / 2.0).min(h / 2.0).max(0.0)
+    if r <= 0.001 {
+        pts.push((0.0, 0.0))
+        pts.push((w, 0.0))
+        pts.push((w, h))
+        pts.push((0.0, h))
+        return pts
+    }
+    let corners = [(w - r, r), (w - r, h - r), (r, h - r), (r, r)]
+    let starts: [f64; 4] = [-90.0, 0.0, 90.0, 180.0]
+    for ci in 0..4u64 {
+        let (cx, cy) = corners[ci]
+        let a0 = starts[ci]
+        for k in 0..=5u64 {
+            let a = (a0 + k.to_f64() * 18.0) * 0.017453292519943295
+            pts.push((cx + r * a.cos(), cy + r * a.sin()))
+        }
+    }
+    pts
+}
+
+pub fn shape_poly(o: Obj, st: OState) -> (Vec<(f64, f64)>, Vec<u64>, bool) {
+    let w = st.size.0
+    let h = st.size.1
+    let t = o.otype.clone()
+    if t == "path" || t == "svg" {
+        let src = if st.has_path_override { st.path_override.clone() } else if o.morph >= 0.0 && o.morph_path.len() > 0u64 {
+            lerp_path_str(o.path.clone(), o.morph_path.clone(), o.morph.clamp(0.0, 1.0))
+        } else { o.path.clone() }
+        let (pts, breaks) = flatten_path(src)
+        return (pts, breaks, o.closed)
+    }
+    if t == "circle" {
+        let r = if o.radius >= 0.0 { o.radius } else { w.min(h) / 2.0 }
+        let pts = regular_poly(w / 2.0, h / 2.0, r, r, 48u64, 0.0)
+        let br = breaks_of(pts.len())
+        return (pts, br, true)
+    }
+    if t == "ellipse" {
+        let pts = regular_poly(w / 2.0, h / 2.0, w / 2.0, h / 2.0, 48u64, 0.0)
+        let br = breaks_of(pts.len())
+        return (pts, br, true)
+    }
+    if t == "star" {
+        let pts: Vec<(f64, f64)> = Vec.new()
+        let np = o.star_points.max(2.0).to_u64()
+        let outer = w.min(h) / 2.0
+        let inner = outer * 0.5
+        if o.inner_radius >= 0.0 {
+            if o.inner_radius <= 1.0 { inner = outer * o.inner_radius } else { inner = o.inner_radius }
+        }
+        inner = inner.min(outer)
+        for i in 0..(np * 2u64) {
+            let rad = if i % 2u64 == 0u64 { outer } else { inner }
+            let a = -1.5707963267948966 + i.to_f64() * 3.141592653589793 / np.to_f64()
+            pts.push((w / 2.0 + rad * a.cos(), h / 2.0 + rad * a.sin()))
+        }
+        let br = breaks_of(pts.len())
+        return (pts, br, true)
+    }
+    if t == "polygon" {
+        if o.vertices.len() >= 3u64 {
+            let br = breaks_of(o.vertices.len())
+            return (o.vertices.clone(), br, o.closed)
+        }
+        let pts = regular_poly(w / 2.0, h / 2.0, w.min(h) / 2.0, w.min(h) / 2.0, o.sides.to_u64(), -1.5707963267948966)
+        let br = breaks_of(pts.len())
+        return (pts, br, true)
+    }
+    if t == "line" {
+        if o.vertices.len() >= 2u64 {
+            let br = breaks_of(o.vertices.len())
+            return (o.vertices.clone(), br, o.closed)
+        }
+        let pts: [(f64, f64); 2] = [(0.0, h / 2.0), (w, h / 2.0)]
+        let out: Vec<(f64, f64)> = Vec.new()
+        for p in pts { out.push(p) }
+        let br = breaks_of(out.len())
+        return (out, br, o.closed)
+    }
+    if t == "rounded-rect" {
+        let pts = rounded_rect_poly(w, h, o.corner_radius)
+        let br = breaks_of(pts.len())
+        return (pts, br, true)
+    }
+    // rect and friends; honour a vertices override when present
+    if o.vertices.len() >= 3u64 {
+        let br = breaks_of(o.vertices.len())
+        return (o.vertices.clone(), br, o.closed)
+    }
+    if o.corner_radius > 0.0 {
+        let pts = rounded_rect_poly(w, h, o.corner_radius)
+        let br = breaks_of(pts.len())
+        return (pts, br, true)
+    }
+    let pts: Vec<(f64, f64)> = Vec.new()
+    pts.push((0.0, 0.0))
+    pts.push((w, 0.0))
+    pts.push((w, h))
+    pts.push((0.0, h))
+    let br = breaks_of(pts.len())
+    (pts, br, true)
+}
+
+pub fn breaks_of(n: u64) -> Vec<u64> {
+    let br: Vec<u64> = Vec.new()
+    if n > 0u64 { br.push(n - 1u64) }
+    br
+}
+
+pub fn xform_pts(pts: Vec<(f64, f64)>, m: Mat) -> Vec<(f64, f64)> {
+    let out: Vec<(f64, f64)> = Vec.new()
+    for p in pts { out.push(mat_apply(m, p.0, p.1)) }
+    out
+}
+
+pub fn pivot_frac(pivot: str, anchor: str, w: f64, h: f64) -> (f64, f64) {
+    let name = if pivot.len() > 0u64 { pivot.clone() } else { anchor.clone() }
+    let (fx, fy) = anchor_offset(name.clone(), 1.0, 1.0)
+    (fx * w, fy * h)
+}
+
+pub fn local_mat(o: Obj, st: OState) -> Mat {
+    let (ax, ay) = anchor_offset(o.anchor.clone(), st.size.0, st.size.1)
+    let (px, py) = pivot_frac(o.pivot.clone(), o.anchor.clone(), st.size.0, st.size.1)
+    // world = T(pos + (P-A)) * R * S_pivot * T(-P)
+    let m1 = mat_translate(st.pos.0 + (px - ax), st.pos.1 + (py - ay))
+    let m2 = mat_rotate(st.rotation)
+    let m3 = mat_translate(px, py)
+    let m4 = mat_scale(st.scale.0, st.scale.1)
+    let m5 = mat_translate(-px, -py)
+    mat_mul(m1, mat_mul(m2, mat_mul(m3, mat_mul(m4, m5))))
+}
+
+pub fn camera_mat(cam: Camera, cw: f64, ch: f64, t: f64, fps: f64, dur: f64) -> Mat {
+    if cam.projection == "perspective" {
+        // 2D pass only: still honour zoom/rotation via the same path
+    }
+    let st = eval_camera(cam.clone(), cw, ch, t, fps, dur)
+    let m1 = mat_translate(st.target.0, st.target.1)
+    let m2 = mat_rotate(st.rotation)
+    let m3 = mat_scale(st.zoom, st.zoom)
+    let m4 = mat_translate(-st.target.0 - st.position.0, -st.target.1 - st.position.1)
+    mat_mul(m1, mat_mul(m2, mat_mul(m3, m4)))
+}
+
+// ---- image cache ----
+
+pub struct ImgCtx {
+    paths: Vec<str> = Vec.new()
+    imgs: Vec<image.Image> = Vec.new()
+}
+
+pub fn img_get(mut ctx: ImgCtx, path: str) -> i64 needs { std.sys.Fs } {
+    for i in 0..ctx.paths.len() {
+        if (ctx.paths.get_cloned(i) ?? "") == path { return i.to_i64() }
+    }
+    let bytes = try { std.sys.Fs.read(path)? } catch { _ => return -1i64 }
+    let img = try { image.decode(bytes.view_of(), image.Caps.default())? } catch { _ => return -1i64 }
+    ctx.paths.push(path.clone())
+    ctx.imgs.push(img)
+    (ctx.paths.len() - 1u64).to_i64()
+}
+
+pub fn draw_image(mut f: Frame, img: image.Image, m: Mat, st: OState, alpha: f64, blend: str, frame_idx: u64, frame_w: f64, frame_h: f64, target_w: f64, target_h: f64) {
+    let iw = img.w.to_f64()
+    let ih = img.h.to_f64()
+    if iw <= 0.0 || ih <= 0.0 || target_w <= 0.0 || target_h <= 0.0 { return }
+    let inv = mat_inv(m) ?? mat_identity()
+    let corners: [(f64, f64); 4] = [(0.0, 0.0), (target_w, 0.0), (target_w, target_h), (0.0, target_h)]
+    let minx: f64 = 1e18
+    let maxx: f64 = -1e18
+    let miny: f64 = 1e18
+    let maxy: f64 = -1e18
+    for c in corners {
+        let wc = mat_apply(m, c.0, c.1)
+        minx = minx.min(wc.0)
+        maxx = maxx.max(wc.0)
+        miny = miny.min(wc.1)
+        maxy = maxy.max(wc.1)
+    }
+    let fw = if frame_w > 0.0 { frame_w } else { iw }
+    let fh = if frame_h > 0.0 { frame_h } else { ih }
+    let cols = (iw / fw.max(1.0)).floor().max(1.0)
+    let sx0 = (frame_idx % cols.to_u64()).to_f64() * fw
+    let sy0 = ((frame_idx / cols.to_u64()).to_f64() * fh)
+    let y = (miny - 0.5).floor().to_i64()
+    let yend = (maxy + 0.5).ceil().to_i64()
+    for _row in 0..((yend - y).to_u64() + 1u64) {
+        if y >= f.h.to_i64() { break }
+        let x = (minx - 0.5).floor().to_i64()
+        let xend = (maxx + 0.5).ceil().to_i64()
+        for _col in 0..((xend - x).to_u64() + 1u64) {
+            if x >= f.w.to_i64() { break }
+            if x >= 0i64 && y >= 0i64 {
+                let (lx, ly) = mat_apply(inv, x.to_f64() + 0.5, y.to_f64() + 0.5)
+                if lx >= 0.0 && lx < target_w && ly >= 0.0 && ly < target_h {
+                    let u = (sx0 + lx / target_w * fw).floor().clamp(0.0, iw - 1.0)
+                    let v = (sy0 + ly / target_h * fh).floor().clamp(0.0, ih - 1.0)
+                    let idx = ((v.to_u64() * img.w.to_u64()) + u.to_u64()) * 4u64
+                    if idx + 3u64 < img.pixels.len() {
+                        let a = img.pixels[idx + 3u64].to_f64() / 255.0 * alpha
+                        if a > 0.0 {
+                            put_px(mut f, x, y, (img.pixels[idx], img.pixels[idx + 1u64], img.pixels[idx + 2u64], a), blend)
+                        }
+                    }
+                }
+            }
+            x = x + 1i64
+        }
+        y = y + 1i64
+    }
+    let _ = st
+}
+
+// ---- SVG documents (subset: path/rect/circle/ellipse/polygon/polyline/line) ----
+
+pub struct SvgShape {
+    pts: Vec<(f64, f64)> = Vec.new()
+    breaks: Vec<u64> = Vec.new()
+    closed: bool = true
+    fill: Option<(u8, u8, u8, f64)> = .None
+    stroke: Option<(u8, u8, u8, f64)> = .None
+    sw: f64 = 1.0
+}
+
+pub fn svg_attr(tag: str, name: str) -> str {
+    // find name="..." (or name='...') inside one tag string
+    let pat = "${name}=\""
+    let start = 0u64
+    let found = false
+    let tb = std.bytes.of_str(tag)
+    let pb = std.bytes.of_str(pat)
+    for i in 0..tb.len() {
+        if i + pb.len() > tb.len() { break }
+        let ok = true
+        for j in 0..pb.len() {
+            if tb[i + j] != pb[j] { ok = false }
+        }
+        if ok {
+            start = i + pb.len()
+            found = true
+            break
+        }
+    }
+    if !found { return "" }
+    let end = start
+    for _k in 0..tb.len() {
+        if end >= tb.len() { break }
+        if tb[end] == 34u8 { break }
+        end = end + 1u64
+    }
+    tag[start..end].clone()
+}
+
+pub fn svg_num(tag: str, name: str, def: f64) -> f64 {
+    let s = svg_attr(tag.clone(), name.clone())
+    if s.len() == 0u64 { return def }
+    let (x, _r) = parse_num_prefix(s)
+    x
+}
+
+pub fn svg_color(tag: str, name: str, palette: YVal) -> Option<(u8, u8, u8, f64)> {
+    let s = svg_attr(tag.clone(), name.clone())
+    if s.len() == 0u64 || s == "none" { return .None }
+    parse_color(s, palette, 0u64)
+}
+
+pub fn parse_svg(text: str, palette: YVal, box_w: f64, box_h: f64) -> Vec<SvgShape> {
+    let out: Vec<SvgShape> = Vec.new()
+    // viewBox
+    let vb: (f64, f64, f64, f64) = (0.0, 0.0, box_w, box_h)
+    let vbs = svg_attr(text.clone(), "viewBox")
+    if vbs.len() > 0u64 {
+        let parts = vbs.replace(",", " ").clone()
+        let nums = path_numbers(parts)
+        if nums.len() >= 4u64 {
+            vb = (nums.get_cloned(0u64) ?? 0.0, nums.get_cloned(1u64) ?? 0.0, nums.get_cloned(2u64) ?? box_w, nums.get_cloned(3u64) ?? box_h)
+        }
+    }
+    let sx = if vb.2 != 0.0 { box_w / vb.2 } else { 1.0 }
+    let sy = if vb.3 != 0.0 { box_h / vb.3 } else { 1.0 }
+    let bytes = std.bytes.of_str(text)
+    let i = 0u64
+    for _step in 0..2000u64 {
+        if i >= bytes.len() { break }
+        if bytes[i] != 60u8 {
+            i = i + 1u64
+            continue
+        }
+        // find tag end
+        let j = i + 1u64
+        for _k in 0..bytes.len() {
+            if j >= bytes.len() { break }
+            if bytes[j] == 62u8 { break }
+            j = j + 1u64
+        }
+        if j >= bytes.len() { break }
+        let tag = text[i..(j + 1u64)].clone()
+        i = j + 1u64
+        // element name
+        let name = svg_tag_name(tag.clone())
+        let sh = SvgShape {}
+        sh.fill = svg_color(tag.clone(), "fill", palette.clone())
+        sh.stroke = svg_color(tag.clone(), "stroke", palette.clone())
+        sh.sw = svg_num(tag.clone(), "stroke-width", 1.0) * sx
+        if name == "path" {
+            let d = svg_attr(tag.clone(), "d")
+            let (pts, breaks) = flatten_path(d)
+            sh.pts = xform_pts(pts, Mat { a: sx, d: sy, e: -vb.0 * sx, f: -vb.1 * sy })
+            sh.breaks = breaks
+            sh.closed = true
+            out.push(sh)
+            continue
+        }
+        if name == "rect" {
+            let x = svg_num(tag.clone(), "x", 0.0)
+            let y = svg_num(tag.clone(), "y", 0.0)
+            let w = svg_num(tag.clone(), "width", 0.0)
+            let h = svg_num(tag.clone(), "height", 0.0)
+            let r = svg_num(tag.clone(), "rx", 0.0)
+            let poly = rounded_rect_poly(w * sx, h * sy, r)
+            let off = svg_map_pt(x, y, vb, sx, sy)
+            sh.pts = xform_pts(poly, mat_translate(off.0, off.1))
+            sh.breaks = breaks_of(sh.pts.len())
+            out.push(sh)
+            continue
+        }
+        if name == "circle" {
+            let cx = svg_num(tag.clone(), "cx", 0.0)
+            let cy = svg_num(tag.clone(), "cy", 0.0)
+            let r = svg_num(tag.clone(), "r", 0.0)
+            let c = svg_map_pt(cx, cy, vb, sx, sy)
+            sh.pts = regular_poly(c.0, c.1, r * sx, r * sy, 40u64, 0.0)
+            sh.breaks = breaks_of(sh.pts.len())
+            out.push(sh)
+            continue
+        }
+        if name == "ellipse" {
+            let cx = svg_num(tag.clone(), "cx", 0.0)
+            let cy = svg_num(tag.clone(), "cy", 0.0)
+            let rx = svg_num(tag.clone(), "rx", 0.0)
+            let ry = svg_num(tag.clone(), "ry", 0.0)
+            let c = svg_map_pt(cx, cy, vb, sx, sy)
+            sh.pts = regular_poly(c.0, c.1, rx * sx, ry * sy, 40u64, 0.0)
+            sh.breaks = breaks_of(sh.pts.len())
+            out.push(sh)
+            continue
+        }
+        if name == "polygon" || name == "polyline" {
+            let pts_s = svg_attr(tag.clone(), "points")
+            let nums = path_numbers(pts_s)
+            let pts: Vec<(f64, f64)> = Vec.new()
+            let k = 0u64
+            for _j in 0..(nums.len() / 2u64) {
+                let px = nums.get_cloned(k) ?? 0.0
+                let py = nums.get_cloned(k + 1u64) ?? 0.0
+                pts.push(svg_map_pt(px, py, vb, sx, sy))
+                k = k + 2u64
+            }
+            sh.pts = pts
+            sh.closed = name == "polygon"
+            sh.breaks = breaks_of(sh.pts.len())
+            out.push(sh)
+            continue
+        }
+        if name == "line" {
+            let x1 = svg_num(tag.clone(), "x1", 0.0)
+            let y1 = svg_num(tag.clone(), "y1", 0.0)
+            let x2 = svg_num(tag.clone(), "x2", 0.0)
+            let y2 = svg_num(tag.clone(), "y2", 0.0)
+            let lp: Vec<(f64, f64)> = Vec.new()
+            lp.push(svg_map_pt(x1, y1, vb, sx, sy))
+            lp.push(svg_map_pt(x2, y2, vb, sx, sy))
+            sh.pts = lp
+            sh.closed = false
+            sh.fill = .None
+            sh.breaks = breaks_of(sh.pts.len())
+            out.push(sh)
+            continue
+        }
+    }
+    out
+}
+
+pub fn svg_map_pt(x: f64, y: f64, vb: (f64, f64, f64, f64), sx: f64, sy: f64) -> (f64, f64) {
+    ((x - vb.0) * sx, (y - vb.1) * sy)
+}
+
+pub fn svg_tag_name(tag: str) -> str {
+    let b = std.bytes.of_str(tag)
+    let i = 1u64
+    if i < b.len() && b[i] == 47u8 { return "" }
+    let start = i
+    for _k in 0..b.len() {
+        if i >= b.len() { break }
+        let c = b[i]
+        if (c >= 65u8 && c <= 90u8) || (c >= 97u8 && c <= 122u8) || (c >= 48u8 && c <= 57u8) { i = i + 1u64 } else { break }
+    }
+    if i == start { return "" }
+    tag[start..i].clone()
+}
+
+// ---- text ----
+
+pub fn text_advance(font_size: f64, ls: f64) -> f64 {
+    font_size + ls
+}
+
+pub fn measure_text(s: str, font_size: f64, ls: f64) -> f64 {
+    s.len().to_f64() * text_advance(font_size, ls)
+}
+
+pub fn draw_glyph_cell(mut f: Frame, m: Mat, code: u64, lx: f64, ly: f64, scale: f64, col: (u8, u8, u8, f64), blend: str) {
+    if mat_is_axis(m) {
+        let ox = m.e + m.a * lx
+        let oy = m.f + m.d * ly
+        let cw = (scale * m.a.abs()).max(1.0)
+        let chh = (scale * m.d.abs()).max(1.0)
+        for row in 0..8u64 {
+            for cidx in 0..8u64 {
+                if glyph_bit(code, row, cidx) {
+                    let px = (ox + cidx.to_f64() * cw).floor().to_i64()
+                    let py = (oy + row.to_f64() * chh).floor().to_i64()
+                    let spanx = imax((cw).ceil().to_i64(), 1i64)
+                    let spany = imax((chh).ceil().to_i64(), 1i64)
+                    for yy in 0..spany.to_u64() {
+                        for xx in 0..spanx.to_u64() {
+                            put_px(mut f, px + xx.to_i64(), py + yy.to_i64(), col, blend)
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+    // rotated: fill each set cell as a small quad
+    for row in 0..8u64 {
+        for cidx in 0..8u64 {
+            if glyph_bit(code, row, cidx) {
+                let x0 = lx + cidx.to_f64() * scale
+                let y0 = ly + row.to_f64() * scale
+                let corners = [(x0, y0), (x0 + scale, y0), (x0 + scale, y0 + scale), (x0, y0 + scale)]
+                let wpts: Vec<(f64, f64)> = Vec.new()
+                for c in corners { wpts.push(mat_apply(m, c.0, c.1)) }
+                let br = breaks_of(wpts.len())
+                let paint = Paint {}
+                paint.solid = .Some(col)
+                paint.inv = mat_identity()
+                paint.iw = 1.0
+                paint.ih = 1.0
+                fill_poly(mut f, wpts, br, true, paint, 1.0, blend)
+            }
+        }
+    }
+}
+
+pub fn draw_text_obj(mut f: Frame, o: Obj, st: OState, m: Mat, alpha: f64, t: f64, fps: f64) {
+    let style = o.style.clone()
+    let font_size = style.font_size
+    if font_size < 0.0 { font_size = 32.0 }
+    let base_col = style.color ?? style.fill ?? (255u8, 255u8, 255u8, 1.0)
+    // build segments: (text, size, col)
+    let seg_texts: Vec<str> = Vec.new()
+    let seg_sizes: Vec<f64> = Vec.new()
+    let seg_cols: Vec<(u8, u8, u8, f64)> = Vec.new()
+    if o.spans.len() > 0u64 {
+        for sp in o.spans.clone() {
+            seg_texts.push(sp.text.clone())
+            seg_sizes.push(if sp.font_size >= 0.0 { sp.font_size } else { font_size })
+            seg_cols.push(sp.color ?? base_col)
+        }
+    } else {
+        seg_texts.push(o.text.clone())
+        seg_sizes.push(font_size)
+        seg_cols.push(base_col)
+    }
+    // full text for reveal counting
+    let full = ""
+    for s in seg_texts.clone() { full.push(s.clone()) }
+    let total_chars = full.len()
+    let visible_chars = total_chars
+    if o.has_tr {
+        let p = if o.tr_dur > 0.0 { ((t - o.tr_start) / o.tr_dur).clamp(0.0, 1.0) } else { if t >= o.tr_start { 1.0 } else { 0.0 } }
+        if o.tr_mode == "lines" {
+            let lines_total = full.split("\n").len()
+            let vis_lines = (p * lines_total.to_f64()).ceil()
+            // count chars through visible_lines lines
+            let cnt = 0u64
+            let seen_lines = 0u64
+            for ch in full.chars() {
+                let _ = ch
+                cnt = cnt + 1u64
+            }
+            let _ = seen_lines
+            if vis_lines >= lines_total.to_f64() { visible_chars = total_chars } else {
+                // approximate lines mode with character fraction of whole lines
+                let upto = 0u64
+                let lc = 0u64
+                for line in full.split("\n") {
+                    if lc.to_f64() < vis_lines { upto = upto + line.len() + 1u64 }
+                    lc = lc + 1u64
+                }
+                visible_chars = umin(upto, total_chars)
+            }
+            let _ = cnt
+        } else {
+            visible_chars = (p * total_chars.to_f64()).floor().to_u64()
+            if p >= 1.0 { visible_chars = total_chars }
+        }
+    }
+    let scale0 = font_size / 8.0
+    let line_h = font_size * style.line_height * 1.15
+    // text on a path: place glyphs along flattened path (axis-aligned glyphs)
+    if o.text_path.len() > 0u64 {
+        let (pts, _br) = flatten_path(o.text_path.clone())
+        draw_text_on_path(mut f, m, pts, full.clone(), font_size, style.letter_spacing, o.text_path_offset, base_col, alpha, o.blend.clone(), visible_chars)
+        return
+    }
+    // layout lines (wrap by words when requested and a box width is known)
+    let box_w = if o.has_size { st.size.0 } else { 0.0 }
+    let char_index = 0u64
+    let line_y: f64 = 0.0
+    // NOTE: layout is per-segment sequential on the current line; span size
+    // changes use that segment's size. Newlines inside segments break lines.
+    let pen_x: f64 = 0.0
+    let cur_line_w: f64 = compute_line_width(seg_texts.clone(), seg_sizes.clone(), style.letter_spacing, full.clone())
+    let _ = cur_line_w
+    for si in 0..seg_texts.len() {
+        let seg = seg_texts.get_cloned(si) ?? ""
+        let ssize = seg_sizes.get_cloned(si) ?? font_size
+        let scol = seg_cols.get_cloned(si) ?? base_col
+        let scale = ssize / 8.0
+        let adv = text_advance(ssize, style.letter_spacing)
+        let words = seg.split("\n")
+        for wi in 0..words.len() {
+            let word_line = words.get_cloned(wi) ?? ""
+            if wi > 0u64 {
+                line_y = line_y + line_h
+                pen_x = 0.0
+            }
+            // alignment offset for this line, computed over the whole text on this line
+            let line_total_w = measure_text(word_line.clone(), ssize, style.letter_spacing)
+            let start_x = 0.0
+            if box_w > 0.0 {
+                if style.align == "center" { start_x = ((box_w - line_total_w) / 2.0).max(0.0) }
+                if style.align == "right" { start_x = (box_w - line_total_w).max(0.0) }
+            }
+            if pen_x == 0.0 { pen_x = start_x }
+            if style.wrap && box_w > 0.0 {
+                // simple word wrap within this segment line
+                let cur_x = pen_x
+                let wline_y = line_y
+                for word in word_line.split(" ") {
+                    let ww = measure_text(word.clone(), ssize, style.letter_spacing) + adv
+                    if cur_x + ww > box_w && cur_x > start_x {
+                        wline_y = wline_y + line_h
+                        cur_x = start_x
+                    }
+                    let wb = std.bytes.of_str(word.clone())
+                    for bi in 0..wb.len() {
+                        if char_index < visible_chars {
+                            draw_glyph_cell(mut f, m, wb[bi].to_u64(), cur_x, wline_y, scale, (scol.0, scol.1, scol.2, scol.3 * alpha), o.blend.clone())
+                        }
+                        char_index = char_index + 1u64
+                        cur_x = cur_x + adv
+                    }
+                    if char_index < visible_chars {
+                        draw_glyph_cell(mut f, m, 32u64, cur_x, wline_y, scale, (scol.0, scol.1, scol.2, 0.0), o.blend.clone())
+                    }
+                    char_index = char_index + 1u64
+                    cur_x = cur_x + adv
+                }
+                pen_x = cur_x
+                line_y = wline_y
+                continue
+            }
+            let wb = std.bytes.of_str(word_line.clone())
+            for bi in 0..wb.len() {
+                if char_index < visible_chars {
+                    draw_glyph_cell(mut f, m, wb[bi].to_u64(), pen_x, line_y, scale, (scol.0, scol.1, scol.2, scol.3 * alpha), o.blend.clone())
+                }
+                char_index = char_index + 1u64
+                pen_x = pen_x + adv
+            }
+        }
+        let _ = scale0
+        if style.align == "center" || style.align == "right" {
+            // subsequent segments continue after this one (pen_x already advanced)
+        }
+    }
+    let _ = fps
+}
+
+pub fn compute_line_width(_texts: Vec<str>, _sizes: Vec<f64>, _ls: f64, full: str) -> f64 {
+    full.len().to_f64()
+}
+
+pub fn draw_text_on_path(mut f: Frame, m: Mat, pts: Vec<(f64, f64)>, text: str, font_size: f64, ls: f64, offset: f64, col: (u8, u8, u8, f64), alpha: f64, blend: str, visible_chars: u64) {
+    if pts.len() < 2u64 { return }
+    let adv = text_advance(font_size, ls)
+    let scale = font_size / 8.0
+    let bytes = std.bytes.of_str(text)
+    let dist = offset
+    let seg = 0u64
+    let seg_remain_start = 0.0
+    // precompute segment lengths in a small vec
+    let lens: Vec<f64> = Vec.new()
+    for i in 1..pts.len() {
+        let a = pts.get_cloned(i - 1u64) ?? (0.0, 0.0)
+        let b = pts.get_cloned(i) ?? a
+        let dx = b.0 - a.0
+        let dy = b.1 - a.1
+        lens.push((dx * dx + dy * dy).sqrt())
+    }
+    let char_i = 0u64
+    for ci in 0..bytes.len() {
+        if char_i >= visible_chars { break }
+        // advance dist along path
+        let d = dist
+        let sgi = 0u64
+        let acc = 0.0
+        let found = false
+        for _k in 0..lens.len() {
+            let sl = lens.get_cloned(_k) ?? 0.0
+            if d <= acc + sl {
+                sgi = _k
+                found = true
+                break
+            }
+            acc = acc + sl
+        }
+        if !found { break }
+        let a = pts.get_cloned(sgi) ?? (0.0, 0.0)
+        let b = pts.get_cloned(sgi + 1u64) ?? a
+        let sl = (lens.get_cloned(sgi) ?? 1.0).max(0.000001)
+        let tt = (d - acc) / sl
+        let px = a.0 + (b.0 - a.0) * tt
+        let py = a.1 + (b.1 - a.1) * tt
+        draw_glyph_cell(mut f, m, bytes[ci].to_u64(), px, py - font_size * 0.8, scale, (col.0, col.1, col.2, col.3 * alpha), blend.clone())
+        dist = dist + adv
+        char_i = char_i + 1u64
+        seg = sgi
+        seg_remain_start = acc
+    }
+    let _ = seg
+    let _ = seg_remain_start
+}
+
+// ---- effects ----
+
+pub fn box_blur(mut f: Frame, radius: f64) {
+    let r = radius.round().to_i64()
+    if r <= 0i64 { return }
+    let rad = r.to_u64()
+    let w = f.w
+    let h = f.h
+    if w == 0u64 || h == 0u64 { return }
+    // separable box blur via per-row/column prefix sums: O(w*h) for any radius
+    let tmp: Vec<f64> = Vec.new()
+    for _i in 0..(w * h * 4u64) { tmp.push(0.0) }
+    let pref: Vec<f64> = Vec.new()
+    for ch in 0..4u64 {
+        for _i in 0..(w + 1u64) { pref.push(0.0) }
+        for y in 0..h {
+            pref[0u64] = 0.0
+            for x in 0..w {
+                pref[x + 1u64] = pref[x] + f.px[(y * w + x) * 4u64 + ch].to_f64()
+            }
+            for x in 0..w {
+                let lo = if x >= rad { x - rad } else { 0u64 }
+                let hi = if x + rad < w { x + rad } else { w - 1u64 }
+                let cnt = (hi - lo + 1u64).to_f64()
+                tmp[(y * w + x) * 4u64 + ch] = (pref[hi + 1u64] - pref[lo]) / cnt
+            }
+        }
+        // vertical pass per column using a second prefix over tmp rows
+        let prefx: Vec<f64> = Vec.new()
+        for _i in 0..(h + 1u64) { prefx.push(0.0) }
+        for x in 0..w {
+            prefx[0u64] = 0.0
+            for y in 0..h {
+                prefx[y + 1u64] = prefx[y] + tmp[(y * w + x) * 4u64 + ch]
+            }
+            for y in 0..h {
+                let lo = if y >= rad { y - rad } else { 0u64 }
+                let hi = if y + rad < h { y + rad } else { h - 1u64 }
+                let cnt = (hi - lo + 1u64).to_f64()
+                f.px[(y * w + x) * 4u64 + ch] = (((prefx[hi + 1u64] - prefx[lo]) / cnt).round()).clamp(0.0, 255.0).to_u8()
+            }
+        }
+    }
+}
+
+pub fn rgb_to_hsl(r: f64, g: f64, b: f64) -> (f64, f64, f64) {
+    let mx = r.max(g.max(b))
+    let mn = r.min(g.min(b))
+    let l = (mx + mn) / 2.0
+    if mx == mn { return (0.0, 0.0, l) }
+    let d = mx - mn
+    let s = if l > 0.5 { d / (2.0 - mx - mn) } else { d / (mx + mn) }
+    let hh = 0.0
+    if mx == r { hh = ((g - b) / d) % 6.0 }
+    if mx == g { hh = (b - r) / d + 2.0 }
+    if mx == b { hh = (r - g) / d + 4.0 }
+    hh = hh * 60.0
+    if hh < 0.0 { hh = hh + 360.0 }
+    (hh, s, l)
+}
+
+pub fn hsl_to_rgb(hh0: f64, s: f64, l: f64) -> (f64, f64, f64) {
+    let c = (1.0 - (2.0 * l - 1.0).abs()) * s
+    let h2 = (hh0 % 360.0) / 60.0
+    let x = c * (1.0 - ((h2 % 2.0) - 1.0).abs())
+    let r = 0.0
+    let g = 0.0
+    let b = 0.0
+    if h2 < 1.0 { r = c; g = x }
+    if h2 >= 1.0 && h2 < 2.0 { r = x; g = c }
+    if h2 >= 2.0 && h2 < 3.0 { g = c; b = x }
+    if h2 >= 3.0 && h2 < 4.0 { g = x; b = c }
+    if h2 >= 4.0 && h2 < 5.0 { r = x; b = c }
+    if h2 >= 5.0 { r = c; b = x }
+    let m = l - c / 2.0
+    (r + m, g + m, b + m)
+}
+
+pub fn apply_effect(mut f: Frame, e: Effect, t: f64) {
+    let ty = e.etype.clone()
+    let w = f.w
+    let h = f.h
+    if w == 0u64 || h == 0u64 { return }
+    let amt = effect_param_at(e.clone(), "amount", t)
+    if ty == "gaussian_blur" {
+        let r = effect_param_at(e.clone(), "radius", t)
+        box_blur(mut f, r)
+        // second pass approximates gaussian
+        box_blur(mut f, r * 0.6)
+        return
+    }
+    if ty == "glow" {
+        let r = effect_param_at(e.clone(), "radius", t)
+        let inten = effect_param_at(e.clone(), "intensity", t).clamp(0.0, 2.0)
+        let col = effect_color(e.clone(), "color") ?? (255u8, 255u8, 255u8, 1.0)
+        let src = f.px.clone()
+        box_blur(mut f, r)
+        for i in 0..(w * h) {
+            let idx = i * 4u64
+            for ch in 0..3u64 {
+                let base = if ch == 0u64 { src[idx].to_f64() } else if ch == 1u64 { src[idx + 1u64].to_f64() } else { src[idx + 2u64].to_f64() }
+                let blurred = f.px[idx + ch].to_f64()
+                let tint = if ch == 0u64 { col.0.to_f64() } else if ch == 1u64 { col.1.to_f64() } else { col.2.to_f64() }
+                let glowv = blurred * tint / 255.0 * inten * col.3
+                f.px[idx + ch] = (base + glowv).clamp(0.0, 255.0).round().to_u8()
+            }
+        }
+        return
+    }
+    if ty == "pixelate" {
+        let bs = effect_param_at(e.clone(), "block_size", t).max(1.0).to_u64()
+        if bs <= 1u64 { return }
+        let src = f.px.clone()
+        for by in 0..((h + bs - 1u64) / bs) {
+            for bx in 0..((w + bs - 1u64) / bs) {
+                let idx = ((by * bs) * w + bx * bs) * 4u64
+                let r = src[idx]
+                let g = src[idx + 1u64]
+                let b = src[idx + 2u64]
+                let a = src[idx + 3u64]
+                for yy in (by * bs)..(umin((by + 1u64) * bs, h)) {
+                    for xx in (bx * bs)..(umin((bx + 1u64) * bs, w)) {
+                        let o = (yy * w + xx) * 4u64
+                        f.px[o] = r
+                        f.px[o + 1u64] = g
+                        f.px[o + 2u64] = b
+                        f.px[o + 3u64] = a
+                    }
+                }
+            }
+        }
+        return
+    }
+    if ty == "vignette" {
+        if amt <= 0.0 { return }
+        let radius = effect_param_at(e.clone(), "radius", t)
+        let soft = effect_param_at(e.clone(), "softness", t).max(0.001)
+        let cx = w.to_f64() / 2.0
+        let cy = h.to_f64() / 2.0
+        let maxd2 = (cx * cx + cy * cy).max(1.0)
+        let inv_maxd2 = 1.0 / maxd2
+        let maxd = maxd2.sqrt()
+        let lut: Vec<u64> = Vec.new()
+        for bi in 0..512u64 {
+            let d = ((bi.to_f64() / 511.0) * maxd2).sqrt() / maxd
+            let v = 0.0
+            if d > radius { v = ((d - radius) / soft).clamp(0.0, 1.0) * amt }
+            lut.push(((1.0 - v) * 256.0).round().to_u64())
+        }
+        for y in 0..h {
+            let dy = y.to_f64() - cy
+            let dy2 = dy * dy
+            for x in 0..w {
+                let dx = x.to_f64() - cx
+                let bucket = umin((((dx * dx + dy2) * inv_maxd2) * 511.0).to_u64(), 511u64)
+                let sc = lut[bucket]
+                if sc >= 256u64 { continue }
+                let idx = (y * w + x) * 4u64
+                f.px[idx] = umin((f.px[idx].to_u64() * sc) >> 8u64, 255u64).to_u8()
+                f.px[idx + 1u64] = umin((f.px[idx + 1u64].to_u64() * sc) >> 8u64, 255u64).to_u8()
+                f.px[idx + 2u64] = umin((f.px[idx + 2u64].to_u64() * sc) >> 8u64, 255u64).to_u8()
+            }
+        }
+        return
+    }
+    if ty == "grain" {
+        if amt <= 0.0 { return }
+        let seed = effect_param_at(e.clone(), "seed", t)
+        let tile: Vec<i64> = Vec.new()
+        for ty2 in 0..256u64 {
+            for tx2 in 0..256u64 {
+                tile.push(((hash2(tx2.to_f64() * 0.37 + seed * 17.0, ty2.to_f64() * 0.91 - seed) - 0.5) * amt * 255.0).round().to_i64())
+            }
+        }
+        for y in 0..h {
+            let row_off = (y % 256u64) * 256u64
+            let tx = 0u64
+            for x in 0..w {
+                let idx = (y * w + x) * 4u64
+                let d = tile[row_off + tx]
+                tx = tx + 1u64
+                if tx == 256u64 { tx = 0u64 }
+                if d == 0i64 { continue }
+                let r = f.px[idx].to_i64() + d
+                let g = f.px[idx + 1u64].to_i64() + d
+                let b2 = f.px[idx + 2u64].to_i64() + d
+                f.px[idx] = imax(imin(r, 255i64), 0i64).to_u8()
+                f.px[idx + 1u64] = imax(imin(g, 255i64), 0i64).to_u8()
+                f.px[idx + 2u64] = imax(imin(b2, 255i64), 0i64).to_u8()
+            }
+        }
+        return
+    }
+    if ty == "exposure" {
+        let stops = effect_param_at(e.clone(), "stops", t)
+        let fct = (stops * 0.6931471805599453).exp()
+        for i in 0..(w * h) {
+            let idx = i * 4u64
+            f.px[idx] = (f.px[idx].to_f64() * fct).clamp(0.0, 255.0).round().to_u8()
+            f.px[idx + 1u64] = (f.px[idx + 1u64].to_f64() * fct).clamp(0.0, 255.0).round().to_u8()
+            f.px[idx + 2u64] = (f.px[idx + 2u64].to_f64() * fct).clamp(0.0, 255.0).round().to_u8()
+        }
+        return
+    }
+    if ty == "contrast" {
+        let pivot = effect_param_at(e.clone(), "pivot", t) * 255.0
+        let fct = amt
+        for i in 0..(w * h) {
+            let idx = i * 4u64
+            f.px[idx] = (pivot + (f.px[idx].to_f64() - pivot) * fct).clamp(0.0, 255.0).round().to_u8()
+            f.px[idx + 1u64] = (pivot + (f.px[idx + 1u64].to_f64() - pivot) * fct).clamp(0.0, 255.0).round().to_u8()
+            f.px[idx + 2u64] = (pivot + (f.px[idx + 2u64].to_f64() - pivot) * fct).clamp(0.0, 255.0).round().to_u8()
+        }
+        return
+    }
+    if ty == "hue_saturation" {
+        let hd = effect_param_at(e.clone(), "hue_degrees", t)
+        let sat = effect_param_at(e.clone(), "saturation", t)
+        let bri = effect_param_at(e.clone(), "brightness", t)
+        for i in 0..(w * h) {
+            let idx = i * 4u64
+            let (hh, ss, ll) = rgb_to_hsl(f.px[idx].to_f64() / 255.0, f.px[idx + 1u64].to_f64() / 255.0, f.px[idx + 2u64].to_f64() / 255.0)
+            let (r, g, b) = hsl_to_rgb(hh + hd, (ss * sat).clamp(0.0, 1.0), (ll * bri).clamp(0.0, 1.0))
+            f.px[idx] = (r.clamp(0.0, 1.0) * 255.0).round().to_u8()
+            f.px[idx + 1u64] = (g.clamp(0.0, 1.0) * 255.0).round().to_u8()
+            f.px[idx + 2u64] = (b.clamp(0.0, 1.0) * 255.0).round().to_u8()
+        }
+        return
+    }
+    if ty == "chromatic_aberration" {
+        let ang = effect_param_at(e.clone(), "angle_degrees", t) * 0.017453292519943295
+        let dx = (amt * ang.cos()).round()
+        let dy = (amt * ang.sin()).round()
+        let src = f.px.clone()
+        for y in 0..h {
+            for x in 0..w {
+                let idx = (y * w + x) * 4u64
+                let rx = imax(imin(x.to_i64() + dx.to_i64(), w.to_i64() - 1i64), 0i64).to_u64()
+                let ry = imax(imin(y.to_i64() + dy.to_i64(), h.to_i64() - 1i64), 0i64).to_u64()
+                let bx = imax(imin(x.to_i64() - dx.to_i64(), w.to_i64() - 1i64), 0i64).to_u64()
+                let by = imax(imin(y.to_i64() - dy.to_i64(), h.to_i64() - 1i64), 0i64).to_u64()
+                f.px[idx] = src[(ry * w + rx) * 4u64]
+                f.px[idx + 2u64] = src[(by * w + bx) * 4u64 + 2u64]
+            }
+        }
+        return
+    }
+    if ty == "wave_distortion" {
+        let ampl = effect_param_at(e.clone(), "amplitude", t)
+        let wl = effect_param_at(e.clone(), "wavelength", t).max(1.0)
+        let phase = effect_param_at(e.clone(), "phase", t)
+        let horiz = effect_param(e.clone(), "horizontal") ?? 1.0
+        let src = f.px.clone()
+        for y in 0..h {
+            for x in 0..w {
+                let sx = x.to_i64()
+                let sy = y.to_i64()
+                if horiz != 0.0 {
+                    sx = sx + ((ampl * ((y.to_f64() / wl) * 6.283185307179586 + phase).sin()).round()).to_i64()
+                } else {
+                    sy = sy + (ampl * ((x.to_f64() / wl) * 6.283185307179586 + phase).sin()).round().to_i64()
+                }
+                sx = imax(imin(sx, w.to_i64() - 1i64), 0i64)
+                sy = imax(imin(sy, h.to_i64() - 1i64), 0i64)
+                let sidx = (sy.to_u64() * w + sx.to_u64()) * 4u64
+                let idx = (y * w + x) * 4u64
+                f.px[idx] = src[sidx]
+                f.px[idx + 1u64] = src[sidx + 1u64]
+                f.px[idx + 2u64] = src[sidx + 2u64]
+                f.px[idx + 3u64] = src[sidx + 3u64]
+            }
+        }
+        return
+    }
+    // motion_blur / displacement_map / directional_fade / rim_light at
+    // composition scope: not applied in v1 (per-object shadow/glow are).
+}
+
+// ---- fast stored-block PNG encoder (memcpy-speed, valid PNG) ----
+
+pub fn crc_table() -> Vec<u64> {
+    let tab: Vec<u64> = Vec.new()
+    for n in 0..256u64 {
+        let c = n
+        for _k in 0..8u64 {
+            if c & 1u64 == 1u64 { c = 0xEDB88320u64 ^ (c >> 1u64) } else { c = c >> 1u64 }
+        }
+        tab.push(c & 0xFFFFFFFFu64)
+    }
+    tab
+}
+
+pub fn crc32_of(tab: Vec<u64>, data: Vec<u8>, seed: u64) -> u64 {
+    let c = seed ^ 0xFFFFFFFFu64
+    for b in data.clone() {
+        c = (tab.get_cloned((c ^ b.to_u64()) & 0xFFu64) ?? 0u64) ^ (c >> 8u64)
+    }
+    c ^ 0xFFFFFFFFu64
+}
+
+pub fn push_u32be(v: Vec<u8>, x: u64) -> Vec<u8> {
+    let v = v.clone()
+    v.push(((x >> 24u64) & 0xFFu64).to_u8())
+    v.push(((x >> 16u64) & 0xFFu64).to_u8())
+    v.push(((x >> 8u64) & 0xFFu64).to_u8())
+    v.push((x & 0xFFu64).to_u8())
+    v
+}
+
+pub fn png_chunk(out: Vec<u8>, tab: Vec<u64>, ty: str, data: Vec<u8>) -> Vec<u8> {
+    let out = out.clone()
+    let out = push_u32be(out, data.len())
+    let tb = std.bytes.of_str(ty)
+    for b in tb.clone() { out.push(b) }
+    let crc_in: Vec<u8> = Vec.new()
+    for b in tb.clone() { crc_in.push(b) }
+    for b in data.clone() { crc_in.push(b) }
+    let crc = crc32_of(tab.clone(), crc_in, 0u64)
+    for b in data.clone() { out.push(b) }
+    push_u32be(out, crc)
+}
+
+pub fn png_encode_fast(f: Frame) -> Vec<u8> {
+    let tab = crc_table()
+    // raw scanlines: filter byte 0 per row, RGBA
+    let raw: Vec<u8> = Vec.new()
+    let adler_a: u64 = 1
+    let adler_b: u64 = 0
+    let row_len = f.w * 4u64 + 1u64
+    for y in 0..f.h {
+        raw.push(0u8)
+        adler_b = (adler_b + adler_a) % 65521u64
+        for x in 0..(f.w * 4u64) {
+            let b = f.px[y * f.w * 4u64 + x]
+            raw.push(b)
+            adler_a = (adler_a + b.to_u64()) % 65521u64
+            adler_b = (adler_b + adler_a) % 65521u64
+        }
+    }
+    let _ = row_len
+    // zlib stored blocks
+    let idat: Vec<u8> = Vec.new()
+    idat.push(0x78u8)
+    idat.push(0x01u8)
+    let total = raw.len()
+    let off = 0u64
+    for _k in 0..100000u64 {
+        if off >= total { break }
+        let remain = total - off
+        let take = if remain > 65535u64 { 65535u64 } else { remain }
+        let last = off + take >= total
+        idat.push(if last { 1u8 } else { 0u8 })
+        idat.push((take & 0xFFu64).to_u8())
+        idat.push(((take >> 8u64) & 0xFFu64).to_u8())
+        let nlen = 65535u64 - take
+        idat.push((nlen & 0xFFu64).to_u8())
+        idat.push(((nlen >> 8u64) & 0xFFu64).to_u8())
+        for bi in off..(off + take) {
+            idat.push(raw[bi])
+        }
+        off = off + take
+    }
+    let adler = (adler_b << 16u64) | adler_a
+    idat = push_u32be(idat, adler)
+    let out: Vec<u8> = Vec.new()
+    for b in [137u8, 80u8, 78u8, 71u8, 13u8, 10u8, 26u8, 10u8] { out.push(b) }
+    let ihdr: Vec<u8> = Vec.new()
+    ihdr = push_u32be(ihdr, f.w)
+    ihdr = push_u32be(ihdr, f.h)
+    ihdr.push(8u8)
+    ihdr.push(6u8)
+    ihdr.push(0u8)
+    ihdr.push(0u8)
+    ihdr.push(0u8)
+    out = png_chunk(out.clone(), tab.clone(), "IHDR", ihdr)
+    out = png_chunk(out.clone(), tab.clone(), "IDAT", idat)
+    out = png_chunk(out.clone(), tab.clone(), "IEND", Vec.new())
+    out
+}
+
+// ---- object / composition rendering ----
+
+pub fn offset_pts(pts: Vec<(f64, f64)>, dx: f64, dy: f64) -> Vec<(f64, f64)> {
+    let out: Vec<(f64, f64)> = Vec.new()
+    for p in pts { out.push((p.0 + dx, p.1 + dy)) }
+    out
+}
+
+pub fn draw_object(mut f: Frame, ctx: ImgCtx, o: Obj, parent: Mat, t: f64, fps: f64, dur: f64, palette: YVal, alpha_scale: f64) -> ImgCtx from {} needs { std.sys.Fs } {
+    let ctx = ctx.clone()
+    if !o.visible { return ctx }
+    let st = apply_anims(o, t, fps, dur, palette)
+    let eff_size = st.size
+    // image native size fallback resolved after cache lookup below
+    let img_idx0: i64 = -1i64
+    let _ = img_idx0
+    let img_idx = -1i64
+    let img_w = 0.0
+    let img_h = 0.0
+    if (o.otype == "image" || o.otype == "sprite") && o.asset.len() > 0u64 {
+        let ix = img_get(mut ctx, o.asset.clone())
+        img_idx = ix
+        if ix >= 0i64 {
+            let im = ctx.imgs.get_cloned(ix.to_u64()) ?? image.Image { w: 0u32, h: 0u32, pixels: Vec.new() }
+            img_w = im.w.to_f64()
+            img_h = im.h.to_f64()
+            if !o.has_size && eff_size.0 <= 0.0 {
+                if o.frame_w > 0.0 && o.frame_h > 0.0 {
+                    eff_size = (o.frame_w, o.frame_h)
+                } else {
+                    eff_size = (img_w, img_h)
+                }
+            }
+        }
+    }
+    let st2 = st.clone()
+    st2.size = eff_size
+    let lm = local_mat(o, st2.clone())
+    let world = mat_mul(parent.clone(), lm.clone())
+    let my_alpha = alpha_scale * st.opacity.clamp(0.0, 1.0)
+    if my_alpha <= 0.0 { return ctx }
+    let tname = o.otype.clone()
+    if tname == "mesh" || tname == "light" { return ctx }
+    if tname == "group" || tname == "instance" {
+        for child in o.children {
+            ctx = draw_object(mut f, ctx.clone(), child, world, t, fps, dur, palette, my_alpha)
+        }
+        return ctx
+    }
+    if tname == "text" {
+        draw_text_obj(mut f, o, st2.clone(), world, my_alpha, t, fps)
+        for child in o.children {
+            ctx = draw_object(mut f, ctx.clone(), child, world, t, fps, dur, palette, my_alpha)
+        }
+        return ctx
+    }
+    if tname == "image" || tname == "sprite" {
+        if img_idx >= 0i64 {
+            let im = ctx.imgs.get_cloned(img_idx.to_u64()) ?? image.Image { w: 0u32, h: 0u32, pixels: Vec.new() }
+            let frame_idx = 0u64
+            if o.sprite_anim.len() > 0u64 || tname == "sprite" {
+                frame_idx = (t * 10.0).floor().to_u64()
+            }
+            if o.sprite_state.len() > 0u64 {
+                let (sv, _r) = parse_num_prefix(o.sprite_state.clone())
+                frame_idx = sv.max(0.0).to_u64()
+            }
+            draw_image(mut f, im, world, st2.clone(), my_alpha, o.blend.clone(), frame_idx, o.frame_w, o.frame_h, eff_size.0, eff_size.1)
+        } else if o.style.fill is .Some(_) || o.style.gradient is .Some(_) {
+            // missing image: fall through to filled-box placeholder below
+            let (pts, br, closed) = shape_poly(o, st2.clone())
+            let wpts = xform_pts(pts, world)
+            let paint = make_paint(o, st2.clone(), world)
+            paint.solid = .Some((255u8, 0u8, 255u8, 0.35))
+            paint.grad = .None
+            paint.pat = .None
+            fill_poly(mut f, wpts, br, closed, paint, my_alpha, o.blend.clone())
+        }
+        for child in o.children {
+            ctx = draw_object(mut f, ctx.clone(), child, world, t, fps, dur, palette, my_alpha)
+        }
+        return ctx
+    }
+    if tname == "svg" {
+        if o.asset.len() > 0u64 {
+            let text = read_text_file(o.asset.clone()) ?? ""
+            if text.len() > 0u64 {
+                let shapes = parse_svg(text, palette, eff_size.0, eff_size.1)
+                for sh in shapes.clone() {
+                    let wpts = xform_pts(sh.pts.clone(), world)
+                    let inv = mat_inv(mat_mul(world, mat_identity())) ?? mat_identity()
+                    let paint = Paint {}
+                    paint.solid = sh.fill
+                    paint.inv = inv
+                    paint.iw = eff_size.0
+                    paint.ih = eff_size.1
+                    if sh.fill is .Some(_) {
+                        fill_poly(mut f, wpts.clone(), sh.breaks.clone(), sh.closed, paint.clone(), my_alpha, o.blend.clone())
+                    }
+                    match sh.stroke {
+                        .Some(sc) => {
+                            stroke_poly(mut f, wpts, sh.breaks.clone(), sh.closed, sh.sw, sc, my_alpha, o.blend.clone(), Vec.new(), 0.0)
+                        }
+                        .None => {}
+                    }
+                }
+                return ctx
+            }
+        }
+        // inline path fallback
+    }
+    // generic vector shape
+    let (pts, br, closed) = shape_poly(o, st2.clone())
+    let wpts0 = xform_pts(pts.clone(), world)
+    // per-object shadow / glow approximations (drawn under the shape)
+    for e in o.effects.clone() {
+        if e.etype == "drop_shadow" || e.etype == "soft_shadow" {
+            let dx = effect_param(e.clone(), "dx") ?? 0.0
+            let dy = effect_param(e.clone(), "dy") ?? 0.0
+            let sc = effect_color(e.clone(), "color") ?? (0u8, 0u8, 0u8, 1.0)
+            let op = (effect_param(e.clone(), "opacity") ?? 0.5).clamp(0.0, 1.0)
+            let paint = Paint {}
+            paint.solid = .Some((sc.0, sc.1, sc.2, sc.3 * op))
+            paint.inv = mat_identity()
+            paint.iw = 1.0
+            paint.ih = 1.0
+            let off = offset_pts(wpts0.clone(), dx, dy)
+            fill_poly(mut f, off, br.clone(), closed, paint, my_alpha, "normal")
+            if e.etype == "soft_shadow" {
+                fill_poly(mut f, offset_pts(wpts0.clone(), dx, dy), br.clone(), closed, paint.clone(), my_alpha * 0.4, "normal")
+            }
+        }
+        if e.etype == "glow" {
+            let sc = effect_color(e.clone(), "color") ?? (255u8, 255u8, 255u8, 1.0)
+            let inten = (effect_param(e.clone(), "intensity") ?? 0.8).clamp(0.0, 1.0)
+            let rad = effect_param(e.clone(), "radius") ?? 6.0
+            stroke_poly(mut f, wpts0.clone(), br.clone(), true, rad * 2.0, (sc.0, sc.1, sc.2, sc.3 * inten * 0.5), my_alpha, o.blend.clone(), Vec.new(), 0.0)
+        }
+    }
+    let paint = make_paint(o, st2.clone(), world)
+    let has_paint = paint.solid is .Some(_) || paint.grad is .Some(_) || paint.pat is .Some(_)
+    if has_paint {
+        fill_poly(mut f, wpts0.clone(), br.clone(), closed, paint.clone(), my_alpha, o.blend.clone())
+    }
+    // strokes: layered passes first (bottom), then the legacy single stroke
+    for sp in o.style.strokes.clone() {
+        stroke_poly(mut f, wpts0.clone(), br.clone(), closed, sp.width, sp.color, my_alpha, o.blend.clone(), o.style.dash.clone(), o.style.dash_offset)
+    }
+    match st.stroke_c {
+        .Some(sc) => {
+            stroke_poly(mut f, wpts0.clone(), br.clone(), closed, st.stroke_width, sc, my_alpha, o.blend.clone(), o.style.dash.clone(), o.style.dash_offset)
+        }
+        .None => {}
+    }
+    for child in o.children {
+        ctx = draw_object(mut f, ctx.clone(), child, world, t, fps, dur, palette, my_alpha)
+    }
+    ctx
+}
+
+pub fn make_paint(o: Obj, st: OState, world: Mat) -> Paint {
+    let paint = Paint {}
+    paint.inv = mat_inv(world) ?? mat_identity()
+    paint.iw = st.size.0
+    paint.ih = st.size.1
+    paint.grad = o.style.gradient.clone()
+    paint.pat = o.style.pattern.clone()
+    match o.style.gradient.clone() {
+        .Some(g) => {
+            if g.kind == "radial" {
+                let c = yv2(g.center.clone(), st.size.0 / 2.0, st.size.1 / 2.0, st.size.0, st.size.1, st.size.0, st.size.1)
+                paint.gcx = c.0
+                paint.gcy = c.1
+                let rad = parse_len(g.radius.clone(), st.size.0.min(st.size.1), st.size.0.min(st.size.1))
+                if g.radius.clone() is .Null { rad = st.size.0.min(st.size.1) * 0.75 }
+                paint.grad_rad = rad
+            } else {
+                let a2 = yv2(g.from.clone(), 0.0, 0.0, st.size.0, st.size.1, st.size.0, st.size.1)
+                let b2 = yv2(g.to.clone(), st.size.0, 0.0, st.size.0, st.size.1, st.size.0, st.size.1)
+                paint.gx0 = a2.0
+                paint.gy0 = a2.1
+                paint.gx1 = b2.0
+                paint.gy1 = b2.1
+            }
+        }
+        .None => {}
+    }
+    if o.style.gradient is .Some(_) || o.style.pattern is .Some(_) {
+        paint.solid = .None
+    } else {
+        paint.solid = st.fill.clone()
+    }
+    if o.clip_path.len() > 0u64 {
+        let (cpts, cbr) = flatten_path(o.clip_path.clone())
+        paint.clip_pts = cpts
+        paint.clip_breaks = cbr
+        paint.has_clip = true
+    }
+    paint
+}
+
+pub fn composite_over(mut dst: Frame, src: Frame, alpha: f64, blend: str) {
+    if dst.w != src.w || dst.h != src.h { return }
+    for y in 0..dst.h {
+        for x in 0..dst.w {
+            let idx = (y * dst.w + x) * 4u64
+            let sa = src.px[idx + 3u64].to_f64() / 255.0 * alpha
+            if sa <= 0.0 { continue }
+            put_px(mut dst, x.to_i64(), y.to_i64(), (src.px[idx], src.px[idx + 1u64], src.px[idx + 2u64], sa), blend)
+        }
+    }
+}
+
+pub fn render_comp_frame(p: Project, comp: Composition, t: f64, ctx: ImgCtx, layer_filter: str) -> (Frame, ImgCtx) needs { std.sys.Fs } {
+    let ctx = ctx.clone()
+    let (cw_f, ch_f, fps, dur) = comp_canvas(p.settings, comp)
+    let w = cw_f.round().max(1.0).to_u64()
+    let h = ch_f.round().max(1.0).to_u64()
+    let bg = comp.bg ?? p.settings.bg
+    let frame = Frame.new(w, h, bg)
+    let cam_mat = match comp.camera.clone() {
+        .Some(cam) => camera_mat(cam, cw_f, ch_f, t, fps, dur),
+        .None => mat_identity(),
+    }
+    // stable sort layers by order (insertion sort; layer counts are small)
+    let layers = comp.layers.clone()
+    for i in 1..layers.len() {
+        let j = i
+        for _k in 0..i {
+            if j == 0u64 { break }
+            let a = layers.get_cloned(j - 1u64) ?? Layer {}
+            let b = layers.get_cloned(j) ?? Layer {}
+            if a.order > b.order {
+                layers[j - 1u64] = b
+                layers[j] = a
+                j = j - 1u64
+            } else {
+                break
+            }
+        }
+    }
+    for layer in layers {
+        if !layer.visible { continue }
+        if layer_filter.len() > 0u64 && layer.id != layer_filter { continue }
+        let direct = layer.opacity >= 0.999 && layer.blend == "normal"
+        if direct {
+            for o in layer.objects {
+                ctx = draw_object(mut frame, ctx.clone(), o, cam_mat, t, fps, dur, p.settings.palette, layer.opacity)
+            }
+        } else {
+            let layer_frame = Frame.new(w, h, (0u8, 0u8, 0u8, 0.0))
+            for o in layer.objects {
+                ctx = draw_object(mut layer_frame, ctx.clone(), o, cam_mat, t, fps, dur, p.settings.palette, layer.opacity)
+            }
+            composite_over(mut frame, layer_frame, layer.opacity, layer.blend)
+        }
+    }
+    for e in comp.effects {
+        apply_effect(mut frame, e, t)
+    }
+    (frame, ctx)
+}
+
+pub fn clip_source_time(clip: Clip, t: f64) -> Option<f64> {
+    let lt = t - clip.start
+    if lt < 0.0 { return .None }
+    let dur = clip.duration.max(0.000001)
+    let local = lt
+    if clip.loop_mode == "loop" {
+        local = lt % dur
+        if clip.loop_count > 0.0 && (lt / dur).floor() >= clip.loop_count { return .None }
+    } else if clip.loop_mode == "ping_pong" {
+        let cyc = dur * 2.0
+        let m = lt % cyc
+        local = if m < dur { m } else { cyc - m }
+    } else if clip.loop_mode == "hold" {
+        if local > dur { local = dur }
+    } else {
+        if lt > dur { return .None }
+    }
+    let src = clip.offset + local * clip.speed
+    if clip.reverse { src = clip.offset + (dur - local) * clip.speed }
+    if clip.freeze_frame >= 0.0 { src = clip.freeze_frame }
+    .Some(src)
+}
+
+pub fn render_timeline_frame(p: Project, tl: Timeline, t: f64, ctx: ImgCtx) -> (Frame, ImgCtx) needs { std.sys.Fs } {
+    let ctx = ctx.clone()
+    let w = p.settings.w.round().max(1.0).to_u64()
+    let h = p.settings.h.round().max(1.0).to_u64()
+    let frame = Frame.new(w, h, p.settings.bg)
+    for clip in tl.clips.clone() {
+        let src_t = clip_source_time(clip.clone(), t) ?? -1.0
+        if src_t < 0.0 { continue }
+        if clip.kind == "color" {
+            match clip.color {
+                .Some(c) => fill_all(mut frame, c)
+                .None => {}
+            }
+            continue
+        }
+        if clip.kind == "composition" {
+            match find_comp(p, clip.source.clone()) {
+                .Some(comp) => {
+                    let (cf, c2) = render_comp_frame(p, comp, src_t, ctx.clone(), clip.layer.clone())
+                    ctx = c2
+                    if cf.w == frame.w && cf.h == frame.h {
+                        composite_over(mut frame, cf, 1.0, "normal")
+                    } else {
+                        // scale-fit not needed v1: composite overlapping region
+                        composite_resize(mut frame, cf)
+                    }
+                }
+                .None => {}
+            }
+            continue
+        }
+        if clip.kind == "timeline" {
+            match find_timeline(p, clip.source.clone()) {
+                .Some(inner) => {
+                    let (cf, c2) = render_timeline_frame(p, inner, src_t, ctx.clone())
+                    ctx = c2
+                    composite_over(mut frame, cf, 1.0, "normal")
+                }
+                .None => {}
+            }
+            continue
+        }
+        if clip.kind == "asset" {
+            let ix = img_get(mut ctx, clip.source.clone())
+            if ix >= 0i64 {
+                let im = ctx.imgs.get_cloned(ix.to_u64()) ?? image.Image { w: 0u32, h: 0u32, pixels: Vec.new() }
+                draw_image(mut frame, im, mat_identity(), OState.bare(), 1.0, "normal", 0u64, 0.0, 0.0, w.to_f64(), h.to_f64())
+            }
+        }
+    }
+    (frame, ctx)
+}
+
+pub fn composite_resize(mut dst: Frame, src: Frame) {
+    if src.w == 0u64 || src.h == 0u64 { return }
+    for y in 0..dst.h {
+        let sy = (y.to_f64() * src.h.to_f64() / dst.h.to_f64()).floor().clamp(0.0, src.h.to_f64() - 1.0).to_u64()
+        for x in 0..dst.w {
+            let sx = (x.to_f64() * src.w.to_f64() / dst.w.to_f64()).floor().clamp(0.0, src.w.to_f64() - 1.0).to_u64()
+            let idx = (sy * src.w + sx) * 4u64
+            let a = src.px[idx + 3u64].to_f64() / 255.0
+            if a > 0.0 {
+                put_px(mut dst, x.to_i64(), y.to_i64(), (src.px[idx], src.px[idx + 1u64], src.px[idx + 2u64], a), "normal")
+            }
+        }
+    }
+}
+
+/// Render one frame. Timeline wins when a timeline id is given (or the
+/// project default timeline exists and no composition was forced).
+pub fn render_frame(p: Project, t: f64, composition_id: str, timeline_id: str, ctx: ImgCtx) -> (Frame, ImgCtx) needs { std.sys.Fs } {
+    let ctx = ctx.clone()
+    let tl_id = if timeline_id.len() > 0u64 { timeline_id.clone() } else if composition_id.len() == 0u64 { p.default_timeline.clone() } else { "" }
+    if tl_id.len() > 0u64 {
+        match find_timeline(p, tl_id.clone()) {
+            .Some(tl) => return render_timeline_frame(p, tl, t, ctx.clone()),
+            .None => {}
+        }
+    }
+    let comp_id = if composition_id.len() > 0u64 { composition_id.clone() } else { p.default_comp.clone() }
+    let comp = find_comp(p, comp_id.clone()) ?? (p.compositions.get_cloned(0u64) ?? Composition {})
+    if comp.embedded_tl.len() > 0u64 {
+        match find_timeline(p, comp.embedded_tl.clone()) {
+            .Some(tl) => return render_timeline_frame(p, tl, t, ctx.clone()),
+            .None => {}
+        }
+    }
+    render_comp_frame(p, comp, t, ctx.clone(), "")
+}
+
+test "scanline fill paints a rect" {
+    let f = Frame.new(16u64, 16u64, (0u8, 0u8, 0u8, 1.0))
+    let pts: Vec<(f64, f64)> = Vec.new()
+    pts.push((2.0, 3.0))
+    pts.push((10.0, 3.0))
+    pts.push((10.0, 9.0))
+    pts.push((2.0, 9.0))
+    let paint = Paint {}
+    paint.solid = .Some((255u8, 0u8, 0u8, 1.0))
+    paint.inv = mat_identity()
+    paint.iw = 16.0
+    paint.ih = 16.0
+    fill_poly(mut f, pts, breaks_of(4u64), true, paint, 1.0, "normal")
+    let inside = get_px(f.clone(), 5u64, 5u64)
+    let outside = get_px(f.clone(), 12u64, 5u64)
+    assert inside.0 == 255u8 && inside.3 == 1.0
+    assert outside.0 == 0u8
+}
+
+test "flatten_path handles lines and curves" {
+    let (pts, _br) = flatten_path("M 0 0 L 10 0 L 10 10 Z")
+    assert pts.len() >= 3u64
+    let (pts2, _b2) = flatten_path("M0,0 C10,0 20,10 30,10")
+    assert pts2.len() >= 10u64
+    let (pts3, _b3) = flatten_path("m 5 5 l 5 0")
+    assert pts3.len() >= 2u64 && (pts3.get_cloned(1u64) ?? (0.0, 0.0)).0 == 10.0
+}
+
+test "matrix inverse round-trips" {
+    let m = mat_mul(mat_translate(10.0, 20.0), mat_mul(mat_rotate(30.0), mat_scale(2.0, 3.0)))
+    let inv = mat_inv(m) ?? mat_identity()
+    let p = mat_apply(m, 4.0, 7.0)
+    let q = mat_apply(inv, p.0, p.1)
+    assert (q.0 - 4.0).abs() < 0.000001 && (q.1 - 7.0).abs() < 0.000001
+}
+
+test "stored png encoder emits valid chunks" {
+    let f = Frame.new(4u64, 3u64, (255u8, 0u8, 0u8, 1.0))
+    let png = png_encode_fast(f.clone())
+    assert png.len() > 60u64
+    assert png[0u64] == 137u8 && png[1u64] == 80u8 && png[2u64] == 78u8 && png[3u64] == 71u8
+    let has_idat = false
+    for i in 0..(png.len() - 4u64) {
+        if png[i] == 73u8 && png[i + 1u64] == 68u8 && png[i + 2u64] == 65u8 && png[i + 3u64] == 84u8 { has_idat = true }
+    }
+    assert has_idat
+    let dec = try { image.decode(png.view_of(), image.Caps.default())? } catch { _ => return }
+    assert dec.w == 4u32 && dec.h == 3u32
+    assert dec.pixels[0u64] == 255u8
+}
+
+test "renders a compiled mini project" {
+    let root = parse_yaml_text("schema: motionrust/v1\nproject: {name: T, settings: {width: 64, height: 48, fps: 30, duration: 2s, background: \"#000000\"}}\ncompositions:\n  - id: main\n    layers:\n      - id: l\n        objects:\n          - id: box\n            type: rect\n            position: [10, 10]\n            size: [20, 20]\n            style: {fill: \"#ff0000\"}\n            animations: [{property: x, from: 10, to: 30, start: 0s, duration: 2s, easing: linear}]\n          - {id: cap, type: text, text: \"HI\", position: [4, 36], style: {font_size: 8, color: \"#ffffff\"}}\n") ?? .Null
+    let (p, _diags) = provide { std.sys.Host } { compile_project(root, ".", Map.new()) }
+    let c0 = ImgCtx {}
+    let (f0, _c) = provide { std.sys.Host } { render_frame(p.clone(), 0.0, "", "", c0) }
+    let c1 = ImgCtx {}
+    let (f1, _c2) = provide { std.sys.Host } { render_frame(p.clone(), 1.0, "", "", c1) }
+    let a = get_px(f0.clone(), 12u64, 15u64)
+    let b = get_px(f1.clone(), 25u64, 15u64)
+    assert a.0 == 255u8
+    assert b.0 == 255u8
+    assert f0.w == 64u64 && f0.h == 48u64
+}

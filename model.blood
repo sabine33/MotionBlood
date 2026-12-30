@@ -1,0 +1,1333 @@
+namespace motionboood
+
+// MotionScript (motionrust/v1) -> typed IR. Validation mirrors MotionRust:
+// strict unknown-key rejection, E090 missing effect params, E110/E111-style
+// diagnostics. Unsupported surface (native 3D, characters, physics, audio)
+// compiles to warnings (MB1xx) instead of errors so 2D projects still render.
+
+pub struct Diag {
+    sev: u64 = 0
+    code: str = ""
+    msg: str = ""
+}
+
+pub struct Ctx {
+    strict: bool = true
+    palette: YVal = .Null
+    base_dir: str = "."
+    diags: Vec<Diag> = Vec.new()
+}
+
+pub fn diag_add(mut cx: Ctx, sev: u64, code: str, msg: str) {
+    cx.diags.push(Diag { sev: sev, code: code.clone(), msg: msg.clone() })
+}
+
+pub fn diag_err(mut cx: Ctx, code: str, msg: str) { diag_add(mut cx, 1u64, code, msg) }
+
+pub fn diag_warn(mut cx: Ctx, code: str, msg: str) { diag_add(mut cx, 0u64, code, msg) }
+
+pub fn diag_unknown_key(mut cx: Ctx, key: str, where_: str) {
+    if cx.strict {
+        diag_err(mut cx, "E001", "unknown key '$key' in $where_ (permissive validation would allow it)")
+    } else {
+        diag_warn(mut cx, "W001", "unknown key '$key' in $where_")
+    }
+}
+
+pub fn check_keys(mut cx: Ctx, v: YVal, allowed: str, where_: str) {
+    for k in ykeys(v) {
+        let pat = "|$k|"
+        if !allowed.contains(pat) { diag_unknown_key(mut cx, k, where_) }
+    }
+}
+
+pub struct Defaults {
+    font_size: f64 = -1.0
+    color: Option<(u8, u8, u8, f64)> = .None
+    fill: Option<(u8, u8, u8, f64)> = .None
+    font: str = ""
+    anchor: str = ""
+    opacity: f64 = -1.0
+}
+
+pub fn defaults_of(v: YVal, palette: YVal) -> Defaults {
+    let d = Defaults {}
+    let dv = yget(v, "defaults") ?? .Null
+    if y_kind(dv) == "map" {
+        match yget(dv.clone(), "font_size") {
+            .Some(x) => { d.font_size = ynum_or(x, -1.0) }
+            .None => {}
+        }
+        match yget(dv.clone(), "color") {
+            .Some(x) => { d.color = opt_color(x.clone(), palette.clone()) }
+            .None => {}
+        }
+        match yget(dv.clone(), "fill") {
+            .Some(x) => { d.fill = opt_color(x.clone(), palette.clone()) }
+            .None => {}
+        }
+        match yget(dv.clone(), "font") {
+            .Some(x) => { d.font = ystr(x) }
+            .None => {}
+        }
+        match yget(dv.clone(), "anchor") {
+            .Some(x) => { d.anchor = ystr(x) }
+            .None => {}
+        }
+        match yget(dv.clone(), "opacity") {
+            .Some(x) => { d.opacity = ynum_or(x, -1.0) }
+            .None => {}
+        }
+    }
+    d
+}
+
+pub fn merge_defaults(base: Defaults, over: Defaults) -> Defaults from {} {
+    let d = base.clone()
+    if over.font_size >= 0.0 { d.font_size = over.font_size }
+    if over.color is .Some(_) { d.color = over.color }
+    if over.fill is .Some(_) { d.fill = over.fill }
+    if over.font.len() > 0u64 { d.font = over.font.clone() }
+    if over.anchor.len() > 0u64 { d.anchor = over.anchor.clone() }
+    if over.opacity >= 0.0 { d.opacity = over.opacity }
+    d
+}
+
+pub fn opt_color(v: YVal, palette: YVal) -> Option<(u8, u8, u8, f64)> {
+    match v {
+        .Str(s) => parse_color(s.clone(), palette, 0u64)
+        .Seq(_) => parse_rgba_arr(v.clone(), palette.clone())
+        _ => .None,
+    }
+}
+
+pub fn frac_of(v: YVal) -> f64 {
+    match v {
+        .Str(s) => {
+            let t = trim_str(s)
+            let (x, rest) = parse_num_prefix(t)
+            if rest == "%" { x / 100.0 } else { x }
+        }
+        _ => ynum_or(v.clone(), 0.0),
+    }
+}
+
+pub struct Settings {
+    w: f64 = 960.0
+    h: f64 = 540.0
+    fps: f64 = 30.0
+    duration: f64 = 0.0
+    bg: (u8, u8, u8, f64)
+    palette: YVal = .Null
+    defaults: Defaults
+}
+
+pub struct Gradient {
+    kind: str = "linear"
+    from: YVal = .Null
+    to: YVal = .Null
+    center: YVal = .Null
+    radius: YVal = .Null
+    spread: str = "pad"
+    stops: Vec<(f64, (u8, u8, u8, f64))> = Vec.new()
+}
+
+pub struct Pattern {
+    kind: str = "checker"
+    cell: f64 = 12.0
+    period: f64 = 16.0
+    duty: f64 = 0.5
+    angle: f64 = 25.0
+    color_a: (u8, u8, u8, f64)
+    color_b: (u8, u8, u8, f64)
+    offset: (f64, f64)
+}
+
+pub struct StrokePass {
+    color: (u8, u8, u8, f64)
+    width: f64 = 1.0
+    join: str = ""
+}
+
+pub struct Style {
+    fill: Option<(u8, u8, u8, f64)> = .None
+    has_fill: bool = false
+    gradient: Option<Gradient> = .None
+    pattern: Option<Pattern> = .None
+    stroke: Option<(u8, u8, u8, f64)> = .None
+    stroke_width: f64 = 1.0
+    dash: Vec<f64> = Vec.new()
+    dash_offset: f64 = 0.0
+    cap: str = "butt"
+    join: str = "miter"
+    strokes: Vec<StrokePass> = Vec.new()
+    font: str = ""
+    font_size: f64 = -1.0
+    color: Option<(u8, u8, u8, f64)> = .None
+    align: str = "left"
+    letter_spacing: f64 = 0.0
+    line_height: f64 = 1.2
+    wrap: bool = false
+    max_width: f64 = -1.0
+}
+
+pub struct KF {
+    time: f64 = 0.0
+    value: YVal = .Null
+    easing: str = ""
+}
+
+pub struct Anim {
+    property: str = ""
+    from: YVal = .Null
+    to: YVal = .Null
+    has_from: bool = false
+    step: f64 = 0.0
+    start: f64 = 0.0
+    duration: f64 = 0.0
+    delay: f64 = 0.0
+    easing: str = "linear"
+    repeat: f64 = 1.0
+    yoyo: bool = false
+    reverse: bool = false
+    composition: str = "replace"
+    expression: str = ""
+    has_expression: bool = false
+    preset: str = ""
+    amount: f64 = -1.0
+    keyframes: Vec<KF> = Vec.new()
+}
+
+pub struct Effect {
+    etype: str = ""
+    params: Vec<(str, f64)> = Vec.new()
+    colors: Vec<(str, (u8, u8, u8, f64))> = Vec.new()
+    animate: Vec<(str, Vec<(f64, f64)>)> = Vec.new()
+}
+
+pub fn effect_param(e: Effect, name: str) -> Option<f64> {
+    for i in 0..e.params.len() {
+        let p = e.params.get_cloned(i) ?? ("", 0.0)
+        if p.0 == name { return .Some(p.1) }
+    }
+    .None
+}
+
+pub fn effect_color(e: Effect, name: str) -> Option<(u8, u8, u8, f64)> {
+    for i in 0..e.colors.len() {
+        let p = e.colors.get_cloned(i) ?? ("", (0u8, 0u8, 0u8, 0.0))
+        if p.0 == name { return .Some(p.1) }
+    }
+    .None
+}
+
+pub struct Span {
+    text: str = ""
+    color: Option<(u8, u8, u8, f64)> = .None
+    font_size: f64 = -1.0
+}
+
+pub struct Obj {
+    id: str = ""
+    otype: str = "rect"
+    parent: str = ""
+    pos: (f64, f64)
+    size: (f64, f64)
+    has_size: bool = false
+    anchor: str = "top-left"
+    pivot: str = ""
+    rotation: f64 = 0.0
+    scale: (f64, f64)
+    has_scale: bool = false
+    opacity: f64 = 1.0
+    visible: bool = true
+    blend: str = "normal"
+    corner_radius: f64 = -1.0
+    radius: f64 = -1.0
+    sides: f64 = 6.0
+    star_points: f64 = 5.0
+    inner_radius: f64 = -1.0
+    path: str = ""
+    vertices: Vec<(f64, f64)> = Vec.new()
+    closed: bool = true
+    text: str = ""
+    spans: Vec<Span> = Vec.new()
+    has_tr: bool = false
+    tr_mode: str = "characters"
+    tr_start: f64 = 0.0
+    tr_dur: f64 = 0.0
+    text_path: str = ""
+    text_path_offset: f64 = 0.0
+    style: Style = Style {}
+    effects: Vec<Effect> = Vec.new()
+    anims: Vec<Anim> = Vec.new()
+    children: Vec<Obj> = Vec.new()
+    asset: str = ""
+    clip_path: str = ""
+    has_clip: bool = false
+    frame_w: f64 = 0.0
+    frame_h: f64 = 0.0
+    columns: f64 = 0.0
+    sprite_anim: str = ""
+    sprite_state: str = ""
+    morph: f64 = -1.0
+    morph_path: str = ""
+}
+
+pub struct Layer {
+    id: str = ""
+    order: f64 = 0.0
+    visible: bool = true
+    opacity: f64 = 1.0
+    blend: str = "normal"
+    objects: Vec<Obj> = Vec.new()
+}
+
+pub struct Camera {
+    zoom: f64 = 1.0
+    target: (f64, f64)
+    has_target: bool = false
+    position: (f64, f64)
+    has_pos3: bool = false
+    rotation: f64 = 0.0
+    fov: f64 = 45.0
+    projection: str = "2d"
+    animate: Vec<Anim> = Vec.new()
+}
+
+pub struct Composition {
+    id: str = ""
+    name: str = ""
+    w: f64 = -1.0
+    h: f64 = -1.0
+    fps: f64 = -1.0
+    duration: f64 = -1.0
+    bg: Option<(u8, u8, u8, f64)> = .None
+    camera: Option<Camera> = .None
+    effects: Vec<Effect> = Vec.new()
+    layers: Vec<Layer> = Vec.new()
+    embedded_tl: str = ""
+}
+
+pub struct Clip {
+    id: str = ""
+    kind: str = ""
+    source: str = ""
+    layer: str = ""
+    start: f64 = 0.0
+    duration: f64 = 0.0
+    offset: f64 = 0.0
+    speed: f64 = 1.0
+    reverse: bool = false
+    loop_mode: str = ""
+    loop_count: f64 = 0.0
+    freeze_frame: f64 = -1.0
+    color: Option<(u8, u8, u8, f64)> = .None
+}
+
+pub struct Timeline {
+    id: str = ""
+    duration: f64 = -1.0
+    work_start: f64 = 0.0
+    work_end: f64 = -1.0
+    clips: Vec<Clip> = Vec.new()
+}
+
+pub struct Project {
+    name: str = ""
+    settings: Settings
+    default_comp: str = ""
+    default_timeline: str = ""
+    strict: bool = true
+    compositions: Vec<Composition> = Vec.new()
+    timelines: Vec<Timeline> = Vec.new()
+    assets: YVal = .Null
+    fonts: YVal = .Null
+    components: YVal = .Null
+    variables: YVal = .Null
+    base_dir: str = "."
+    root: YVal = .Null
+}
+
+pub fn Settings.bare() -> Settings {
+    Settings { bg: (11u8, 16u8, 32u8, 1.0), defaults: Defaults {} }
+}
+
+pub fn Pattern.bare() -> Pattern {
+    Pattern { color_a: (255u8, 255u8, 255u8, 1.0), color_b: (51u8, 65u8, 85u8, 1.0), offset: (0.0, 0.0) }
+}
+
+pub fn StrokePass.bare() -> StrokePass {
+    StrokePass { color: (0u8, 0u8, 0u8, 1.0) }
+}
+
+pub fn Obj.bare() -> Obj {
+    Obj { pos: (0.0, 0.0), size: (160.0, 100.0), scale: (1.0, 1.0) }
+}
+
+pub fn Camera.bare() -> Camera {
+    Camera { target: (0.0, 0.0), position: (0.0, 0.0) }
+}
+
+pub fn Project.bare() -> Project {
+    Project { settings: Settings.bare() }
+}
+
+const ROOT_KEYS: str = "|schema|validation|default_composition|default_timeline|variables|project|includes|assets|fonts|components|characters|physics|compositions|timelines|"
+const PROJECT_KEYS: str = "|name|version|description|author|tags|metadata|settings|"
+const SETTINGS_KEYS: str = "|width|height|fps|timebase|duration|background|color|defaults|"
+const COLOR_KEYS: str = "|color_space|bit_depth|alpha_mode|palette|"
+const COMP_KEYS: str = "|id|name|file|width|height|fps|timebase|duration|background|color|defaults|camera|effects|audio_react|timeline|layers|objects|assets|fonts|components|"
+const LAYER_KEYS: str = "|id|name|order|visible|opacity|blend_mode|locked|defaults|objects|"
+const OBJ_KEYS: str = "|id|type|name|parent|visible|position|size|anchor|pivot|rotation|scale|opacity|blend_mode|clip_path|modifiers|style|effects|animations|defaults|children|corner_radius|radius|star_points|inner_radius|sides|vertices|closed|path|morph_path|morph|fill_rule|text|spans|text_reveal|text_path|text_path_offset|asset|src|frame_w|frame_h|columns|animation|sprite_states|state|transitions|component|props|light|mesh|annotations|layer|"
+const STYLE_KEYS: str = "|fill|color|gradient|pattern|stroke|stroke_width|dash|dash_offset|cap|join|miter_limit|strokes|font|font_family|font_weight|font_fallbacks|font_size|align|letter_spacing|line_height|wrap|max_width|"
+const ANIM_KEYS: str = "|property|from|to|start|duration|delay|easing|repeat|yoyo|reverse|composition|expression|preset|amount|keyframes|"
+const GRAD_KEYS: str = "|type|from|to|center|radius|spread|stops|"
+const CAMERA_KEYS: str = "|projection|zoom|target|center|position|rotation|fov|near|far|sky|sky_density|sky_seed|sky_nebula|bloom|bloom_threshold|bloom_radius|exposure|ssaa|animate|"
+const TIMELINE_KEYS: str = "|id|name|timebase|fps|duration|range|work_area|loop_mode|reverse|background|markers|events|tracks|"
+const TRACK_KEYS: str = "|id|name|order|visible|muted|locked|opacity|blend_mode|clips|layer|"
+const CLIP_KEYS: str = "|id|name|composition|layer|timeline|asset|color|start|duration|end|offset|in_point|out_point|trim_start|trim_end|speed|time_scale|reverse|loop_mode|loop_count|freeze_frame|freeze_ranges|time_remap|order|visible|opacity|blend_mode|"
+
+pub fn effect_required(etype: str) -> str {
+    match etype {
+        "gaussian_blur" => "|radius|"
+        "motion_blur" => "|angle_degrees|distance|samples|"
+        "drop_shadow" | "inner_shadow" | "soft_shadow" => "|dx|dy|blur|color|opacity|"
+        "glow" => "|radius|color|intensity|"
+        "hue_saturation" => "|hue_degrees|saturation|brightness|"
+        "exposure" => "|stops|"
+        "contrast" => "|amount|pivot|"
+        "vignette" => "|amount|radius|softness|"
+        "grain" => "|amount|seed|"
+        "pixelate" => "|block_size|"
+        "wave_distortion" => "|amplitude|wavelength|phase|horizontal|"
+        "chromatic_aberration" => "|amount|angle_degrees|"
+        "displacement_map" => "|amount|seed|"
+        "rim_light" => "|angle_degrees|width|color|intensity|"
+        "directional_fade" => "|angle_degrees|span|color|"
+        _ => "",
+    }
+}
+
+pub fn compile_effects(mut cx: Ctx, v: YVal, where_: str) -> Vec<Effect> {
+    let out: Vec<Effect> = Vec.new()
+    if y_kind(v) != "seq" { return out }
+    for i in 0..y_len(v.clone()) {
+        let ev = yidx(v.clone(), i) ?? .Null
+        let e = Effect {}
+        e.etype = ystr(yget(ev.clone(), "type") ?? .Null)
+        if e.etype.len() == 0u64 {
+            diag_err(mut cx, "E091", "effect without type in $where_")
+            continue
+        }
+        // scalar params
+        for k in ykeys(ev.clone()) {
+            if k == "type" || k == "animate" { continue }
+            let pv = yget(ev.clone(), k) ?? .Null
+            match pv.clone() {
+                .Num(_) | .Bool(_) => { e.params.push((k.clone(), ynum_or(pv.clone(), 0.0))) }
+                .Seq(_) => {
+                    match opt_color(pv.clone(), cx.palette.clone()) {
+                        .Some(c) => { e.colors.push((k.clone(), c)) }
+                        .None => { e.params.push((k.clone(), ynum_or(pv.clone(), 0.0))) }
+                    }
+                }
+                .Str(_) => {
+                    match opt_color(pv.clone(), cx.palette.clone()) {
+                        .Some(c) => { e.colors.push((k.clone(), c)) }
+                        .None => { e.params.push((k.clone(), ynum_or(pv.clone(), 0.0))) }
+                    }
+                }
+                _ => {}
+            }
+        }
+        // animated params
+        let av = yget(ev.clone(), "animate") ?? .Null
+        if y_kind(av) == "map" {
+            for k in ykeys(av.clone()) {
+                let pts_v = yget(av.clone(), k) ?? .Null
+                let pts: Vec<(f64, f64)> = Vec.new()
+                if y_kind(pts_v.clone()) == "seq" {
+                    for j in 0..y_len(pts_v.clone()) {
+                        let kv = yidx(pts_v.clone(), j) ?? .Null
+                        let tt = ynum_or(yget(kv.clone(), "time") ?? .Null, 0.0)
+                        let vv = ynum_or(yget(kv.clone(), "value") ?? .Null, 0.0)
+                        pts.push((tt, vv))
+                    }
+                }
+                e.animate.push((k.clone(), pts))
+            }
+        }
+        // required-param validation (E090), animated params count as present
+        let req = effect_required(e.etype)
+        if req.len() == 0u64 {
+            diag_warn(mut cx, "W090", "unknown effect type '${e.etype}' in $where_ (skipped at render)")
+        } else {
+            let missing = ""
+            for rn in req.split("|") {
+                if rn.len() == 0u64 { continue }
+                let has_p = effect_param(e.clone(), rn) is .Some(_)
+                let has_c = effect_color(e.clone(), rn) is .Some(_)
+                let has_a = false
+                for ai in 0..e.animate.len() {
+                    let ap = e.animate.get_cloned(ai) ?? ("", Vec.new())
+                    if ap.0 == rn { has_a = true }
+                }
+                if !has_p && !has_c && !has_a { missing = rn.clone() }
+            }
+            if missing.len() > 0u64 {
+                diag_err(mut cx, "E090", "effect '${e.etype}' in $where_ is missing required parameter '$missing'")
+            }
+        }
+        out.push(e)
+    }
+    out
+}
+
+pub fn compile_anims(mut cx: Ctx, v: YVal, fps: f64, where_: str) -> Vec<Anim> {
+    let out: Vec<Anim> = Vec.new()
+    if y_kind(v.clone()) != "seq" { return out }
+    for i in 0..y_len(v.clone()) {
+        let av = yidx(v.clone(), i) ?? .Null
+        check_keys(mut cx, av.clone(), ANIM_KEYS, where_)
+        let a = Anim {}
+        a.property = ystr(yget(av.clone(), "property") ?? .Null)
+        a.preset = ystr(yget(av.clone(), "preset") ?? .Null)
+        match yget(av.clone(), "from") {
+            .Some(x) => { a.from = x; a.has_from = true }
+            .None => {}
+        }
+        match yget(av.clone(), "to") {
+            .Some(x) => { a.to = x }
+            .None => {}
+        }
+        a.start = parse_time(yget(av.clone(), "start") ?? .Null, fps)
+        a.duration = parse_time(yget(av.clone(), "duration") ?? .Null, fps)
+        a.delay = parse_time(yget(av.clone(), "delay") ?? .Null, fps)
+        a.easing = ystr(yget(av.clone(), "easing") ?? .Str("linear"))
+        if a.easing.len() == 0u64 { a.easing = "linear" }
+        match yget(av.clone(), "repeat") ?? .Null {
+            .Str(s) => { if s == "infinite" { a.repeat = -1.0 } else { a.repeat = ynum_or(.Str(s.clone()), 1.0) } }
+            .Num(x) => { a.repeat = x }
+            _ => { a.repeat = 1.0 }
+        }
+        a.yoyo = ybool_or(yget(av.clone(), "yoyo") ?? .Null, false)
+        a.reverse = ybool_or(yget(av.clone(), "reverse") ?? .Null, false)
+        a.composition = ystr(yget(av.clone(), "composition") ?? .Str("replace"))
+        match yget(av.clone(), "expression") {
+            .Some(x) => { a.expression = ystr(x); a.has_expression = true }
+            .None => {}
+        }
+        match yget(av.clone(), "amount") {
+            .Some(x) => { a.amount = ynum_or(x, -1.0) }
+            .None => {}
+        }
+        let kvs = yget(av.clone(), "keyframes") ?? .Null
+        if y_kind(kvs.clone()) == "seq" {
+            for j in 0..y_len(kvs.clone()) {
+                let kv = yidx(kvs.clone(), j) ?? .Null
+                let kf = KF {}
+                kf.time = parse_time(yget(kv.clone(), "time") ?? .Null, fps)
+                kf.value = yget(kv.clone(), "value") ?? .Null
+                kf.easing = ystr(yget(kv.clone(), "easing") ?? .Str(""))
+                a.keyframes.push(kf)
+            }
+        }
+        out.push(a)
+    }
+    out
+}
+
+pub fn compile_style(mut cx: Ctx, v: YVal, palette: YVal, parent_w: f64, parent_h: f64, defs: Defaults) -> Style {
+    let st = Style {}
+    if y_kind(v.clone()) != "map" {
+        st.font_size = defs.font_size
+        st.color = defs.color
+        st.fill = defs.fill
+        st.font = defs.font.clone()
+        return st
+    }
+    check_keys(mut cx, v.clone(), STYLE_KEYS, "style")
+    match yget(v.clone(), "fill") {
+        .Some(x) => { st.fill = opt_color(x.clone(), palette.clone()); st.has_fill = true }
+        .None => {}
+    }
+    if !st.has_fill { st.fill = defs.fill }
+    match yget(v.clone(), "gradient") {
+        .Some(gv) => {
+            let g = Gradient {}
+            g.kind = ystr(yget(gv.clone(), "type") ?? .Str("linear"))
+            g.from = yget(gv.clone(), "from") ?? .Null
+            g.to = yget(gv.clone(), "to") ?? .Null
+            g.center = yget(gv.clone(), "center") ?? .Null
+            g.radius = yget(gv.clone(), "radius") ?? .Null
+            g.spread = ystr(yget(gv.clone(), "spread") ?? .Str("pad"))
+            let stops = yget(gv.clone(), "stops") ?? .Null
+            if y_kind(stops.clone()) == "seq" {
+                for i in 0..y_len(stops.clone()) {
+                    let sv = yidx(stops.clone(), i) ?? .Null
+                    let off = frac_of(yget(sv.clone(), "offset") ?? .Null)
+                    let col = opt_color(yget(sv.clone(), "color") ?? .Null, palette.clone()) ?? (255u8, 255u8, 255u8, 1.0)
+                    g.stops.push((off, col))
+                }
+            }
+            if g.stops.len() == 0u64 { g.stops.push((0.0, (255u8, 255u8, 255u8, 1.0))) }
+            st.gradient = .Some(g)
+        }
+        .None => {}
+    }
+    match yget(v.clone(), "pattern") {
+        .Some(pv) => {
+            let p = Pattern.bare()
+            p.kind = ystr(yget(pv.clone(), "type") ?? .Str("checker"))
+            p.cell = ynum_or(yget(pv.clone(), "cell") ?? .Null, 12.0)
+            p.period = ynum_or(yget(pv.clone(), "period") ?? .Null, 16.0)
+            p.duty = ynum_or(yget(pv.clone(), "duty") ?? .Null, 0.5)
+            p.angle = ynum_or(yget(pv.clone(), "angle") ?? .Null, 25.0)
+            p.color_a = opt_color(yget(pv.clone(), "color_a") ?? .Null, palette.clone()) ?? p.color_a
+            p.color_b = opt_color(yget(pv.clone(), "color_b") ?? .Null, palette.clone()) ?? p.color_b
+            p.offset = yv2(yget(pv.clone(), "offset") ?? .Null, 0.0, 0.0, parent_w, parent_h, parent_w, parent_h)
+            st.pattern = .Some(p)
+        }
+        .None => {}
+    }
+    match yget(v.clone(), "stroke") {
+        .Some(x) => { st.stroke = opt_color(x.clone(), palette.clone()) }
+        .None => {}
+    }
+    match yget(v.clone(), "stroke_width") {
+        .Some(x) => { st.stroke_width = parse_len(x.clone(), parent_w, parent_w).max(0.0) }
+        .None => {}
+    }
+    let dashv = yget(v.clone(), "dash") ?? .Null
+    if y_kind(dashv.clone()) == "seq" {
+        for i in 0..y_len(dashv.clone()) {
+            st.dash.push(parse_len(yidx(dashv.clone(), i) ?? .Null, parent_w, parent_w))
+        }
+    }
+    st.dash_offset = parse_len(yget(v.clone(), "dash_offset") ?? .Null, parent_w, parent_w)
+    st.cap = ystr(yget(v.clone(), "cap") ?? .Str("butt"))
+    st.join = ystr(yget(v.clone(), "join") ?? .Str("miter"))
+    let strokesv = yget(v.clone(), "strokes") ?? .Null
+    if y_kind(strokesv.clone()) == "seq" {
+        for i in 0..y_len(strokesv.clone()) {
+            let sv = yidx(strokesv.clone(), i) ?? .Null
+            let sp = StrokePass.bare()
+            sp.color = opt_color(yget(sv.clone(), "color") ?? .Null, palette.clone()) ?? (0u8, 0u8, 0u8, 1.0)
+            sp.width = parse_len(yget(sv.clone(), "width") ?? .Null, parent_w, parent_w)
+            sp.join = ystr(yget(sv.clone(), "join") ?? .Str(""))
+            st.strokes.push(sp)
+        }
+    }
+    st.font = ystr(yget(v.clone(), "font") ?? .Str(defs.font.clone()))
+    match yget(v.clone(), "font_size") {
+        .Some(x) => { st.font_size = ynum_or(x, -1.0) }
+        .None => { st.font_size = defs.font_size }
+    }
+    match yget(v.clone(), "color") {
+        .Some(x) => { st.color = opt_color(x.clone(), palette.clone()) }
+        .None => { st.color = defs.color }
+    }
+    st.align = ystr(yget(v.clone(), "align") ?? .Str("left"))
+    st.letter_spacing = ynum_or(yget(v.clone(), "letter_spacing") ?? .Null, 0.0)
+    st.line_height = ynum_or(yget(v.clone(), "line_height") ?? .Null, 1.2)
+    if st.line_height <= 0.0 { st.line_height = 1.2 }
+    st.wrap = ybool_or(yget(v.clone(), "wrap") ?? .Null, false)
+    match yget(v.clone(), "max_width") {
+        .Some(x) => { st.max_width = parse_len(x.clone(), parent_w, parent_w) }
+        .None => {}
+    }
+    st
+}
+
+pub fn normalize_type(t: str) -> str {
+    match t {
+        "rectangle" | "shape" => "rect"
+        "null" | "empty" => "group"
+        "rounded_rect" => "rounded-rect"
+        _ => t.clone(),
+    }
+}
+
+pub fn anchor_offset(anchor: str, w: f64, h: f64) -> (f64, f64) {
+    let ax = match anchor {
+        "top-center" | "center" | "bottom-center" | "top" | "middle" => 0.5
+        "top-right" | "center-right" | "bottom-right" | "right" => 1.0
+        _ => 0.0,
+    }
+    let ay = match anchor {
+        "center-left" | "center" | "center-right" | "middle" | "left" | "right" => 0.5
+        "bottom-left" | "bottom-center" | "bottom-right" | "bottom" => 1.0
+        _ => 0.0,
+    }
+    (ax * w, ay * h)
+}
+
+pub fn resolve_asset(mut cx: Ctx, o: Obj, ov: YVal, assets: YVal) -> Obj {
+    let out = o.clone()
+    let path = ystr(yget(ov.clone(), "src") ?? .Null)
+    match yget(ov.clone(), "asset") {
+        .Some(av) => {
+            let aid = ystr(av.clone())
+            let entry = yget(assets.clone(), aid.clone())
+            match entry {
+                .Some(ev) => {
+                    let s2 = ystr(yget(ev.clone(), "src") ?? .Null)
+                    if s2.len() > 0u64 { path = s2 }
+                }
+                .None => {
+                    if y_kind(assets.clone()) == "seq" {
+                        for i in 0..y_len(assets.clone()) {
+                            let ev = yidx(assets.clone(), i) ?? .Null
+                            if ystr(yget(ev.clone(), "id") ?? .Null) == aid {
+                                let s2 = ystr(yget(ev.clone(), "src") ?? .Null)
+                                if s2.len() > 0u64 { path = s2 }
+                            }
+                        }
+                    }
+                    if path.len() == 0u64 { path = aid }
+                }
+            }
+        }
+        .None => {}
+    }
+    if path.len() > 0u64 && !path.starts_with("/") && !path.starts_with("@") {
+        out.asset = join_path(cx.base_dir.clone(), path)
+    } else {
+        out.asset = path
+    }
+    out
+}
+
+pub fn compile_obj(mut cx: Ctx, ov: YVal, assets: YVal, components: YVal, fps: f64, canvas_w: f64, canvas_h: f64, parent_w: f64, parent_h: f64, defs_in: Defaults) -> Obj {
+    let o = Obj.bare()
+    o.id = ystr(yget(ov.clone(), "id") ?? .Null)
+    o.otype = normalize_type(ystr(yget(ov.clone(), "type") ?? .Str("rect")))
+    o.parent = ystr(yget(ov.clone(), "parent") ?? .Null)
+    let obj_defs = merge_defaults(defs_in.clone(), defaults_of(ov.clone(), cx.palette.clone()))
+    o.visible = ybool_or(yget(ov.clone(), "visible") ?? .Null, true)
+    // size first: children resolve against it
+    let t = o.otype.clone()
+    let size: (f64, f64) = (160.0, 100.0)
+    let has_size = false
+    match yget(ov.clone(), "size") {
+        .Some(sv) => {
+            size = yv2(sv.clone(), 160.0, 100.0, parent_w, parent_h, canvas_w, canvas_h)
+            has_size = true
+        }
+        .None => {
+            if t == "group" || t == "instance" { size = (0.0, 0.0) }
+            if t == "text" { size = (0.0, 0.0) }
+            if t == "image" || t == "sprite" || t == "svg" { size = (0.0, 0.0) }
+        }
+    }
+    o.size = (size.0.max(0.0), size.1.max(0.0))
+    o.has_size = has_size
+    match yget(ov.clone(), "width") {
+        .Some(wx) => { o.size = (parse_len(wx.clone(), parent_w, canvas_w), o.size.1); o.has_size = true }
+        .None => {}
+    }
+    match yget(ov.clone(), "height") {
+        .Some(hx) => { o.size = (o.size.0, parse_len(hx.clone(), parent_h, canvas_h)); o.has_size = true }
+        .None => {}
+    }
+    o.pos = yv2(yget(ov.clone(), "position") ?? .Null, 0.0, 0.0, parent_w, parent_h, canvas_w, canvas_h)
+    match yget(ov.clone(), "x") {
+        .Some(xv) => { o.pos = (parse_len(xv.clone(), parent_w, canvas_w), o.pos.1) }
+        .None => {}
+    }
+    match yget(ov.clone(), "y") {
+        .Some(yv) => { o.pos = (o.pos.0, parse_len(yv.clone(), parent_h, canvas_h)) }
+        .None => {}
+    }
+    o.anchor = ystr(yget(ov.clone(), "anchor") ?? .Str(if obj_defs.anchor.len() > 0u64 { obj_defs.anchor.clone() } else { "top-left" }))
+    if o.anchor.len() == 0u64 { o.anchor = "top-left" }
+    o.pivot = ystr(yget(ov.clone(), "pivot") ?? .Str(""))
+    o.rotation = parse_angle(yget(ov.clone(), "rotation") ?? .Null)
+    match yget(ov.clone(), "scale") {
+        .Some(sv) => {
+            o.scale = yv2(sv.clone(), 1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
+            o.has_scale = true
+        }
+        .None => {}
+    }
+    o.opacity = ynum_or(yget(ov.clone(), "opacity") ?? .Null, if obj_defs.opacity >= 0.0 { obj_defs.opacity } else { 1.0 })
+    o.blend = ystr(yget(ov.clone(), "blend_mode") ?? .Str("normal"))
+    o.corner_radius = ynum_or(yget(ov.clone(), "corner_radius") ?? yget(ov.clone(), "radius") ?? .Null, -1.0)
+    match yget(ov.clone(), "radius") {
+        .Some(rv) => { o.radius = parse_len(rv.clone(), o.size.0.min(o.size.1), o.size.0.min(o.size.1)) }
+        .None => {}
+    }
+    o.sides = ynum_or(yget(ov.clone(), "sides") ?? .Null, 6.0)
+    o.star_points = ynum_or(yget(ov.clone(), "star_points") ?? .Null, 5.0)
+    match yget(ov.clone(), "inner_radius") {
+        .Some(iv) => { o.inner_radius = parse_len(iv.clone(), o.size.0.min(o.size.1) / 2.0, o.size.0.min(o.size.1) / 2.0) }
+        .None => {}
+    }
+    o.path = ystr(yget(ov.clone(), "path") ?? .Null)
+    o.closed = ybool_or(yget(ov.clone(), "closed") ?? .Null, true)
+    o.morph = ynum_or(yget(ov.clone(), "morph") ?? .Null, -1.0)
+    o.morph_path = ystr(yget(ov.clone(), "morph_path") ?? .Null)
+    let verts = yget(ov.clone(), "vertices") ?? .Null
+    if y_kind(verts.clone()) == "seq" {
+        for i in 0..y_len(verts.clone()) {
+            let vv = yidx(verts.clone(), i) ?? .Null
+            let p = yv2(vv.clone(), 0.0, 0.0, o.size.0, o.size.1, canvas_w, canvas_h)
+            o.vertices.push(p)
+        }
+    }
+    o.text = ystr(yget(ov.clone(), "text") ?? .Null)
+    let spansv = yget(ov.clone(), "spans") ?? .Null
+    if y_kind(spansv.clone()) == "seq" {
+        for i in 0..y_len(spansv.clone()) {
+            let sv = yidx(spansv.clone(), i) ?? .Null
+            let sp = Span {}
+            sp.text = ystr(yget(sv.clone(), "text") ?? .Null)
+            sp.color = opt_color(yget(sv.clone(), "color") ?? .Null, cx.palette.clone())
+            sp.font_size = ynum_or(yget(sv.clone(), "font_size") ?? .Null, -1.0)
+            o.spans.push(sp)
+        }
+    }
+    let tr = yget(ov.clone(), "text_reveal") ?? .Null
+    if y_kind(tr.clone()) == "map" {
+        o.has_tr = true
+        o.tr_mode = ystr(yget(tr.clone(), "mode") ?? .Str("characters"))
+        o.tr_start = parse_time(yget(tr.clone(), "start") ?? .Null, fps)
+        o.tr_dur = parse_time(yget(tr.clone(), "duration") ?? .Null, fps)
+    }
+    o.text_path = ystr(yget(ov.clone(), "text_path") ?? .Null)
+    o.text_path_offset = parse_len(yget(ov.clone(), "text_path_offset") ?? .Null, o.size.0, o.size.0)
+    o.clip_path = ystr(yget(ov.clone(), "clip_path") ?? .Null)
+    o.has_clip = o.clip_path.len() > 0u64
+    o.frame_w = ynum_or(yget(ov.clone(), "frame_w") ?? .Null, 0.0)
+    o.frame_h = ynum_or(yget(ov.clone(), "frame_h") ?? .Null, 0.0)
+    o.columns = ynum_or(yget(ov.clone(), "columns") ?? .Null, 0.0)
+    o.sprite_state = ystr(yget(ov.clone(), "state") ?? .Null)
+    let sanim = yget(ov.clone(), "animation") ?? .Null
+    if y_kind(sanim.clone()) == "map" {
+        o.sprite_anim = ystr(yget(sanim.clone(), "name") ?? yget(sanim.clone(), "id") ?? .Null)
+    } else if y_kind(sanim.clone()) == "str" {
+        o.sprite_anim = ystr(sanim.clone())
+    }
+    o.style = compile_style(mut cx, yget(ov.clone(), "style") ?? .Null, cx.palette.clone(), o.size.0, o.size.1, obj_defs.clone())
+    o.effects = compile_effects(mut cx, yget(ov.clone(), "effects") ?? .Null, "object '${o.id}'")
+    o.anims = compile_anims(mut cx, yget(ov.clone(), "animations") ?? .Null, fps, "object '${o.id}'")
+    // component instances expand into a group of compiled children
+    if t == "instance" {
+        let comp_name = ystr(yget(ov.clone(), "component") ?? .Null)
+        let comp = yget(components.clone(), comp_name.clone()) ?? .Null
+        if y_kind(comp.clone()) != "map" {
+            diag_err(mut cx, "E030", "object '${o.id}' references unknown component '$comp_name'")
+        } else {
+            let props: Map<str, str> = Map.new()
+            // param defaults first
+            let params = yget(comp.clone(), "params") ?? .Null
+            if y_kind(params.clone()) == "map" {
+                for k in ykeys(params.clone()) {
+                    let pv = yget(params.clone(), k.clone()) ?? .Null
+                    let dv = if y_kind(pv.clone()) == "map" { yget(pv.clone(), "default") ?? .Null } else { pv.clone() }
+                    if y_kind(dv.clone()) != "null" { props.insert(k.clone(), ystr(dv.clone())) }
+                }
+            }
+            let given = yget(ov.clone(), "props") ?? .Null
+            if y_kind(given.clone()) == "map" {
+                for k in ykeys(given.clone()) {
+                    let gv = yget(given.clone(), k.clone()) ?? .Null
+                    props.insert(k.clone(), ystr(gv.clone()))
+                }
+            }
+            // required param check
+            if y_kind(params.clone()) == "map" {
+                for k in ykeys(params.clone()) {
+                    let pv = yget(params.clone(), k.clone()) ?? .Null
+                    if y_kind(pv.clone()) == "map" && ybool_or(yget(pv.clone(), "required") ?? .Null, false) {
+                        if props.lookup(k.clone()) is .None {
+                            diag_err(mut cx, "E032", "instance '${o.id}' is missing required prop '$k' for component '$comp_name'")
+                        }
+                    }
+                }
+            }
+            let cobjs = subst_props(yget(comp.clone(), "objects") ?? .Null, props)
+            if y_kind(cobjs.clone()) == "seq" {
+                for i in 0..y_len(cobjs.clone()) {
+                    let cv = yidx(cobjs.clone(), i) ?? .Null
+                    let child = compile_obj(mut cx, cv, assets.clone(), components.clone(), fps, canvas_w, canvas_h, o.size.0, o.size.1, obj_defs.clone())
+                    o.children.push(child)
+                }
+            }
+        }
+        o.otype = "group"
+        return resolve_asset(mut cx, o, ov.clone(), assets.clone())
+    }
+    if t == "mesh" || t == "light" {
+        diag_warn(mut cx, "MB114", "object '${o.id}' is native 3D type '$t' — MotionBoood v1 renders 2D only; object skipped")
+    }
+    if t == "image" || t == "sprite" || t == "svg" {
+        o = resolve_asset(mut cx, o, ov.clone(), assets.clone())
+    }
+    let kids = yget(ov.clone(), "children") ?? .Null
+    if y_kind(kids.clone()) == "seq" {
+        for i in 0..y_len(kids.clone()) {
+            let kv = yidx(kids.clone(), i) ?? .Null
+            let child = compile_obj(mut cx, kv, assets.clone(), components.clone(), fps, canvas_w, canvas_h, o.size.0, o.size.1, obj_defs.clone())
+            o.children.push(child)
+        }
+    }
+    o
+}
+
+pub fn insert_child(o: Obj, child: Obj, parent_id: str) -> (Obj, bool) from {} {
+    if o.id == parent_id {
+        let oo = o.clone()
+        oo.children.push(child.clone())
+        return (oo, true)
+    }
+    let oo = o.clone()
+    oo.children = Vec.new()
+    let done = false
+    for k in o.children.clone() {
+        if done {
+            oo.children.push(k.clone())
+        } else {
+            let (nk, hit) = insert_child(k.clone(), child.clone(), parent_id.clone())
+            if hit { done = true }
+            oo.children.push(nk)
+        }
+    }
+    (oo, done)
+}
+
+/// Resolve `parent:` references into nesting (orphans become roots).
+pub fn nest_objects(mut cx: Ctx, objs: Vec<Obj>) -> Vec<Obj> from {} {
+    let roots: Vec<Obj> = Vec.new()
+    let pending: Vec<Obj> = Vec.new()
+    for o in objs.clone() {
+        if o.parent.len() == 0u64 { roots.push(o.clone()) } else { pending.push(o.clone()) }
+    }
+    let pool = pending.clone()
+    for _pass in 0..16u64 {
+        if pool.len() == 0u64 { break }
+        let cur = pool.clone()
+        pool = Vec.new()
+        let progress = false
+        for p in cur.clone() {
+            let parent_id = p.parent.clone()
+            let new_roots: Vec<Obj> = Vec.new()
+            let inserted = false
+            for r in roots.clone() {
+                if inserted {
+                    new_roots.push(r.clone())
+                } else {
+                    let (nr, hit) = insert_child(r.clone(), p.clone(), parent_id.clone())
+                    if hit {
+                        inserted = true
+                        progress = true
+                    }
+                    new_roots.push(nr)
+                }
+            }
+            roots = new_roots
+            if !inserted { pool.push(p.clone()) }
+        }
+        if !progress { break }
+    }
+    for p in pool.clone() {
+        diag_warn(mut cx, "W031", "object '${p.id}' parent '${p.parent}' not found in layer; treated as root")
+        roots.push(p.clone())
+    }
+    roots
+}
+
+pub fn compile_camera(mut cx: Ctx, v: YVal, fps: f64, cw: f64, ch: f64) -> Camera {
+    let cam = Camera.bare()
+    check_keys(mut cx, v.clone(), CAMERA_KEYS, "camera")
+    cam.projection = ystr(yget(v.clone(), "projection") ?? .Str("2d"))
+    if cam.projection == "perspective" {
+        diag_warn(mut cx, "MB114", "perspective (3D) camera — MotionBoood v1 renders the 2D pass only")
+    }
+    cam.zoom = ynum_or(yget(v.clone(), "zoom") ?? .Null, 1.0)
+    if cam.zoom <= 0.0 {
+        diag_err(mut cx, "E111", "camera zoom must be > 0 (got ${cam.zoom})")
+        cam.zoom = 1.0
+    }
+    let tgt = yget(v.clone(), "target") ?? yget(v.clone(), "center") ?? .Null
+    if y_kind(tgt.clone()) != "null" {
+        cam.target = yv2(tgt.clone(), cw / 2.0, ch / 2.0, cw, ch, cw, ch)
+        cam.has_target = true
+    }
+    let pos = yget(v.clone(), "position") ?? .Null
+    if y_kind(pos.clone()) == "seq" && y_len(pos.clone()) >= 3u64 { cam.has_pos3 = true }
+    cam.position = yv2(pos.clone(), 0.0, 0.0, cw, ch, cw, ch)
+    cam.rotation = parse_angle(yget(v.clone(), "rotation") ?? .Null)
+    if y_kind(yget(v.clone(), "rotation") ?? .Null) == "seq" {
+        cam.rotation = ynum_or(yidx(yget(v.clone(), "rotation") ?? .Null, 2u64) ?? .Null, 0.0)
+    }
+    cam.fov = ynum_or(yget(v.clone(), "fov") ?? .Null, 45.0)
+    cam.animate = compile_anims(mut cx, yget(v.clone(), "animate") ?? .Null, fps, "camera")
+    cam
+}
+
+pub fn merge_map_under(base: YVal, over: YVal) -> YVal {
+    if y_kind(over.clone()) != "map" { return base.clone() }
+    let out = if y_kind(base.clone()) == "map" { base.clone() } else { .Map(Vec.new()) }
+    for k in ykeys(over.clone()) {
+        out = yset(out.clone(), k.clone(), yget(over.clone(), k.clone()) ?? .Null)
+    }
+    out
+}
+
+pub fn compile_composition(mut cx: Ctx, cv: YVal, assets_in: YVal, components_in: YVal, settings: Settings) -> Composition {
+    let assets = merge_map_under(assets_in.clone(), yget(cv.clone(), "assets") ?? .Null)
+    let components = merge_map_under(components_in.clone(), yget(cv.clone(), "components") ?? .Null)
+    let saved_palette = cx.palette.clone()
+    let comp_color = yget(cv.clone(), "color") ?? .Null
+    let comp_palette = yget(comp_color.clone(), "palette") ?? .Null
+    if y_kind(comp_palette.clone()) == "map" {
+        cx.palette = merge_map_under(cx.palette.clone(), comp_palette.clone())
+    }
+    let comp = Composition {}
+    comp.id = ystr(yget(cv.clone(), "id") ?? .Null)
+    comp.name = ystr(yget(cv.clone(), "name") ?? .Str(comp.id.clone()))
+    comp.w = ynum_or(yget(cv.clone(), "width") ?? .Null, -1.0)
+    comp.h = ynum_or(yget(cv.clone(), "height") ?? .Null, -1.0)
+    comp.fps = ynum_or(yget(cv.clone(), "fps") ?? .Null, -1.0)
+    let fps = if comp.fps > 0.0 { comp.fps } else { settings.fps }
+    let cw = if comp.w > 0.0 { comp.w } else { settings.w }
+    let ch = if comp.h > 0.0 { comp.h } else { settings.h }
+    comp.duration = parse_time(yget(cv.clone(), "duration") ?? .Null, fps)
+    match yget(cv.clone(), "background") {
+        .Some(bv) => { comp.bg = opt_color(bv.clone(), cx.palette.clone()) }
+        .None => {}
+    }
+    if yhas(cv.clone(), "audio_react") {
+        diag_warn(mut cx, "MB201", "composition '${comp.id}' audio_react is not supported in MotionBoood v1")
+    }
+    check_keys(mut cx, cv.clone(), COMP_KEYS, "composition '${comp.id}'")
+    let camv = yget(cv.clone(), "camera") ?? .Null
+    if y_kind(camv.clone()) == "map" {
+        comp.camera = .Some(compile_camera(mut cx, camv.clone(), fps, cw, ch))
+    }
+    comp.effects = compile_effects(mut cx, yget(cv.clone(), "effects") ?? .Null, "composition '${comp.id}'")
+    let comp_defs = merge_defaults(settings.defaults.clone(), defaults_of(cv.clone(), cx.palette.clone()))
+    let layers_v = yget(cv.clone(), "layers") ?? .Null
+    if y_kind(layers_v.clone()) == "seq" {
+        for li in 0..y_len(layers_v.clone()) {
+            let lv = yidx(layers_v.clone(), li) ?? .Null
+            check_keys(mut cx, lv.clone(), LAYER_KEYS, "layer in composition '${comp.id}'")
+            let layer = Layer {}
+            layer.id = ystr(yget(lv.clone(), "id") ?? .Str("layer-$li"))
+            layer.order = ynum_or(yget(lv.clone(), "order") ?? .Null, li.to_f64())
+            layer.visible = ybool_or(yget(lv.clone(), "visible") ?? .Null, true)
+            layer.opacity = ynum_or(yget(lv.clone(), "opacity") ?? .Null, 1.0)
+            layer.blend = ystr(yget(lv.clone(), "blend_mode") ?? .Str("normal"))
+            let layer_defs = merge_defaults(comp_defs.clone(), defaults_of(lv.clone(), cx.palette.clone()))
+            let objs: Vec<Obj> = Vec.new()
+            let ovs = yget(lv.clone(), "objects") ?? .Null
+            if y_kind(ovs.clone()) == "seq" {
+                for oi in 0..y_len(ovs.clone()) {
+                    let ov = yidx(ovs.clone(), oi) ?? .Null
+                    check_keys(mut cx, ov.clone(), OBJ_KEYS, "object in layer '${layer.id}'")
+                    objs.push(compile_obj(mut cx, ov.clone(), assets.clone(), components.clone(), fps, cw, ch, cw, ch, layer_defs.clone()))
+                }
+            }
+            layer.objects = nest_objects(mut cx, objs)
+            comp.layers.push(layer)
+        }
+    } else {
+        // tolerate a bare `objects:` composition
+        let ovs = yget(cv.clone(), "objects") ?? .Null
+        if y_kind(ovs.clone()) == "seq" {
+            let layer = Layer {}
+            layer.id = "content"
+            let objs: Vec<Obj> = Vec.new()
+            for oi in 0..y_len(ovs.clone()) {
+                let ov = yidx(ovs.clone(), oi) ?? .Null
+                objs.push(compile_obj(mut cx, ov.clone(), assets.clone(), components.clone(), fps, cw, ch, cw, ch, comp_defs.clone()))
+            }
+            layer.objects = nest_objects(mut cx, objs)
+            comp.layers.push(layer)
+        } else if yhas(cv.clone(), "timeline") {
+            // embedded-timeline composition: linked in compile_project
+        } else if yhas(cv.clone(), "file") {
+            diag_err(mut cx, "E005", "composition '${comp.id}' declares file: but no layers could be loaded (check the path relative to the project)")
+        } else {
+            diag_err(mut cx, "E006", "composition '${comp.id}' has no layers")
+        }
+    }
+    cx.palette = saved_palette
+    comp
+}
+
+pub fn compile_timelines(mut cx: Ctx, v: YVal, fps: f64) -> Vec<Timeline> {
+    let out: Vec<Timeline> = Vec.new()
+    if y_kind(v.clone()) != "seq" { return out }
+    for ti in 0..y_len(v.clone()) {
+        let tv = yidx(v.clone(), ti) ?? .Null
+        check_keys(mut cx, tv.clone(), TIMELINE_KEYS, "timeline")
+        let tl = Timeline {}
+        tl.id = ystr(yget(tv.clone(), "id") ?? .Null)
+        tl.duration = parse_time(yget(tv.clone(), "duration") ?? .Null, fps)
+        let wa = yget(tv.clone(), "work_area") ?? yget(tv.clone(), "range") ?? .Null
+        if y_kind(wa.clone()) == "map" {
+            tl.work_start = parse_time(yget(wa.clone(), "start") ?? .Null, fps)
+            tl.work_end = parse_time(yget(wa.clone(), "end") ?? .Null, fps)
+        }
+        let tracks = yget(tv.clone(), "tracks") ?? .Null
+        if y_kind(tracks.clone()) == "seq" {
+            for tri in 0..y_len(tracks.clone()) {
+                let trv = yidx(tracks.clone(), tri) ?? .Null
+                check_keys(mut cx, trv.clone(), TRACK_KEYS, "track in timeline '${tl.id}'")
+                let clips = yget(trv.clone(), "clips") ?? .Null
+                if y_kind(clips.clone()) == "seq" {
+                    for ci in 0..y_len(clips.clone()) {
+                        let cv = yidx(clips.clone(), ci) ?? .Null
+                        check_keys(mut cx, cv.clone(), CLIP_KEYS, "clip in timeline '${tl.id}'")
+                        let clip = Clip {}
+                        clip.id = ystr(yget(cv.clone(), "id") ?? .Str("clip-$ci"))
+                        clip.source = ystr(yget(cv.clone(), "composition") ?? .Null)
+                        if clip.source.len() > 0u64 { clip.kind = "composition" }
+                        let tsrc = ystr(yget(cv.clone(), "timeline") ?? .Null)
+                        if tsrc.len() > 0u64 { clip.kind = "timeline"; clip.source = tsrc }
+                        let asrc = ystr(yget(cv.clone(), "asset") ?? .Null)
+                        if asrc.len() > 0u64 { clip.kind = "asset"; clip.source = asrc }
+                        clip.layer = ystr(yget(cv.clone(), "layer") ?? .Null)
+                        match yget(cv.clone(), "color") {
+                            .Some(colv) => {
+                                clip.kind = "color"
+                                clip.color = opt_color(colv.clone(), cx.palette.clone())
+                            }
+                            .None => {}
+                        }
+                        clip.start = parse_time(yget(cv.clone(), "start") ?? .Null, fps)
+                        clip.duration = parse_time(yget(cv.clone(), "duration") ?? .Null, fps)
+                        if clip.duration <= 0.0 {
+                            let end = parse_time(yget(cv.clone(), "end") ?? .Null, fps)
+                            if end > clip.start { clip.duration = end - clip.start }
+                        }
+                        clip.offset = parse_time(yget(cv.clone(), "offset") ?? yget(cv.clone(), "in_point") ?? .Null, fps)
+                        clip.speed = ynum_or(yget(cv.clone(), "speed") ?? yget(cv.clone(), "time_scale") ?? .Null, 1.0)
+                        if clip.speed == 0.0 { clip.speed = 1.0 }
+                        clip.reverse = ybool_or(yget(cv.clone(), "reverse") ?? .Null, false)
+                        clip.loop_mode = ystr(yget(cv.clone(), "loop_mode") ?? .Str(""))
+                        clip.loop_count = ynum_or(yget(cv.clone(), "loop_count") ?? .Null, 0.0)
+                        match yget(cv.clone(), "freeze_frame") {
+                            .Some(fv) => { clip.freeze_frame = parse_time(fv.clone(), fps) }
+                            .None => {}
+                        }
+                        tl.clips.push(clip)
+                    }
+                }
+            }
+        }
+        if tl.duration <= 0.0 {
+            let mx: f64 = 0.0
+            for clip in tl.clips.clone() { mx = mx.max(clip.start + clip.duration) }
+            tl.duration = mx
+        }
+        if tl.work_end <= tl.work_start { tl.work_end = tl.duration }
+        out.push(tl)
+    }
+    out
+}
+
+/// Expand composition `file:` references (loaded relative to the project dir).
+pub fn expand_comp_files(root: YVal, base_dir: str) -> YVal needs { std.sys.Fs } {
+    let comps = yget(root.clone(), "compositions") ?? .Null
+    if y_kind(comps.clone()) != "seq" { return root.clone() }
+    let new_comps: Vec<YVal> = Vec.new()
+    for i in 0..y_len(comps.clone()) {
+        let cv = yidx(comps.clone(), i) ?? .Null
+        let file = ystr(yget(cv.clone(), "file") ?? .Null)
+        if file.len() == 0u64 {
+            new_comps.push(cv)
+            continue
+        }
+        let path = join_path(base_dir.clone(), file)
+        let text = read_text_file(path) ?? ""
+        let docv = parse_yaml_text(text) ?? .Null
+        if y_kind(docv.clone()) == "null" {
+            new_comps.push(cv)
+            continue
+        }
+        // external shape: {composition:{...}, layers:[...]} or a bare composition
+        let merged = yget(docv.clone(), "composition") ?? .Null
+        if y_kind(merged.clone()) != "map" { merged = docv.clone() }
+        let ext_layers = yget(docv.clone(), "layers") ?? yget(merged.clone(), "layers") ?? .Null
+        if y_kind(ext_layers.clone()) != "null" && !yhas(cv.clone(), "layers") {
+            merged = yset(merged, "layers", ext_layers)
+        }
+        let ext_objects = yget(docv.clone(), "objects") ?? .Null
+        if y_kind(ext_objects.clone()) != "null" && !yhas(cv.clone(), "objects") {
+            merged = yset(merged, "objects", ext_objects)
+        }
+        // inline declaration wins over the file for scalar keys
+        for k in ykeys(cv.clone()) {
+            if k != "file" { merged = yset(merged, k.clone(), yget(cv.clone(), k.clone()) ?? .Null) }
+        }
+        new_comps.push(merged)
+    }
+    yset(root.clone(), "compositions", .Seq(new_comps))
+}
+
+pub fn comp_canvas(settings: Settings, c: Composition) -> (f64, f64, f64, f64) {
+    let w = if c.w > 0.0 { c.w } else { settings.w }
+    let h = if c.h > 0.0 { c.h } else { settings.h }
+    let fps = if c.fps > 0.0 { c.fps } else { settings.fps }
+    let dur = if c.duration > 0.0 { c.duration } else { settings.duration }
+    (w, h, fps, dur)
+}
+
+pub fn find_comp(p: Project, id: str) -> Option<Composition> {
+    for c in p.compositions.clone() {
+        if c.id == id { return .Some(c.clone()) }
+    }
+    .None
+}
+
+pub fn find_timeline(p: Project, id: str) -> Option<Timeline> {
+    for t in p.timelines.clone() {
+        if t.id == id { return .Some(t.clone()) }
+    }
+    .None
+}
+
+/// Compile a parsed MotionScript root. `vars` keeps the declared variables.
+pub fn compile_project(root_in: YVal, base_dir: str, var_overrides: Map<str, str>) -> (Project, Vec<Diag>) needs { std.sys.Fs } {
+    let cx = Ctx {}
+    cx.base_dir = base_dir.clone()
+    let root = expand_comp_files(root_in.clone(), base_dir.clone())
+    let p = Project.bare()
+    p.base_dir = base_dir.clone()
+    p.root = root.clone()
+    check_keys(mut cx, root.clone(), ROOT_KEYS, "root document")
+    let schema = ystr(yget(root.clone(), "schema") ?? .Null)
+    if schema != "motionrust/v1" {
+        diag_err(mut cx, "E002", "schema must be 'motionrust/v1' (got '$schema')")
+    }
+    let validation = ystr(yget(root.clone(), "validation") ?? .Str("strict"))
+    cx.strict = validation != "permissive"
+    p.strict = cx.strict
+    // variables (declared; substitution already happened at load time)
+    p.variables = yget(root.clone(), "variables") ?? .Null
+    let projv = yget(root.clone(), "project") ?? .Null
+    check_keys(mut cx, projv.clone(), PROJECT_KEYS, "project")
+    p.name = ystr(yget(projv.clone(), "name") ?? .Null)
+    if p.name.len() == 0u64 {
+        diag_err(mut cx, "E003", "project.name is required and must be non-empty")
+    }
+    let settingsv = yget(projv.clone(), "project") ?? yget(projv.clone(), "settings") ?? .Null
+    check_keys(mut cx, settingsv.clone(), SETTINGS_KEYS, "project.settings")
+    let st = Settings.bare()
+    st.w = ynum_or(yget(settingsv.clone(), "width") ?? .Null, 960.0)
+    st.h = ynum_or(yget(settingsv.clone(), "height") ?? .Null, 540.0)
+    st.fps = ynum_or(yget(settingsv.clone(), "fps") ?? .Null, 30.0)
+    if st.fps <= 0.0 { st.fps = 30.0 }
+    if st.w <= 0.0 || st.h <= 0.0 {
+        diag_err(mut cx, "E004", "project.settings width/height must be > 0")
+        st.w = 960.0
+        st.h = 540.0
+    }
+    st.duration = parse_time(yget(settingsv.clone(), "duration") ?? .Null, st.fps)
+    let colorv = yget(settingsv.clone(), "color") ?? .Null
+    check_keys(mut cx, colorv.clone(), COLOR_KEYS, "project.settings.color")
+    st.palette = yget(colorv.clone(), "palette") ?? .Null
+    cx.palette = st.palette.clone()
+    match yget(settingsv.clone(), "background") {
+        .Some(bv) => { st.bg = opt_color(bv.clone(), cx.palette.clone()) ?? st.bg }
+        .None => {}
+    }
+    st.defaults = defaults_of(settingsv.clone(), cx.palette.clone())
+    p.settings = st
+    p.assets = yget(root.clone(), "assets") ?? .Null
+    p.fonts = yget(root.clone(), "fonts") ?? .Null
+    p.components = yget(root.clone(), "components") ?? .Null
+    if yhas(root.clone(), "characters") || yhas(root.clone(), "physics") {
+        diag_warn(mut cx, "MB201", "characters/physics are not supported in MotionBoood v1 (ignored)")
+    }
+    let compsv = yget(root.clone(), "compositions") ?? .Null
+    if y_kind(compsv.clone()) != "seq" || y_len(compsv.clone()) == 0u64 {
+        diag_err(mut cx, "E004", "compositions: at least one composition is required")
+    } else {
+        for i in 0..y_len(compsv.clone()) {
+            let cv = yidx(compsv.clone(), i) ?? .Null
+            let c = compile_composition(mut cx, cv.clone(), p.assets.clone(), p.components.clone(), p.settings.clone())
+            if c.id.len() == 0u64 {
+                diag_err(mut cx, "E007", "composition #$i has no id")
+            }
+            p.compositions.push(c)
+        }
+    }
+    p.timelines = compile_timelines(mut cx, yget(root.clone(), "timelines") ?? .Null, p.settings.fps.clone())
+    if y_kind(compsv.clone()) == "seq" {
+        for ci in 0..y_len(compsv.clone()) {
+            let cv = yidx(compsv.clone(), ci) ?? .Null
+            let emb = yget(cv.clone(), "timeline") ?? .Null
+            if y_kind(emb.clone()) != "map" { continue }
+            let cur_comp = p.compositions.get_cloned(ci) ?? Composition {}
+            if cur_comp.layers.len() > 0u64 { continue }
+            let emb2 = emb.clone()
+            let emb_id = ystr(yget(emb2.clone(), "id") ?? .Null)
+            if emb_id.len() == 0u64 {
+                emb_id = "${cur_comp.id}_embedded"
+                emb2 = yset(emb2.clone(), "id", .Str(emb_id.clone()))
+            }
+            let extra = compile_timelines(mut cx, .Seq([emb2]), p.settings.fps.clone())
+            for et in extra.clone() { p.timelines.push(et.clone()) }
+            let upd = cur_comp.clone()
+            upd.embedded_tl = emb_id.clone()
+            p.compositions[ci] = upd
+        }
+    }
+    let dc = ystr(yget(root.clone(), "default_composition") ?? .Null)
+    if dc.len() > 0u64 {
+        p.default_comp = dc
+    } else if p.compositions.len() > 0u64 {
+        p.default_comp = (p.compositions.get_cloned(0u64) ?? Composition {}).id
+    }
+    p.default_timeline = ystr(yget(root.clone(), "default_timeline") ?? .Null)
+    // duplicate composition ids
+    for i in 0..p.compositions.len() {
+        for j in (i + 1u64)..p.compositions.len() {
+            let a = (p.compositions.get_cloned(i) ?? Composition {}).id
+            let b = (p.compositions.get_cloned(j) ?? Composition {}).id
+            if a == b && a.len() > 0u64 { diag_err(mut cx, "E008", "duplicate composition id '$a'") }
+        }
+    }
+    let _ = var_overrides
+    (p, cx.diags)
+}
+
+test "compiles a minimal project" {
+    let root = parse_yaml_text("schema: motionrust/v1\nproject:\n  name: T\n  settings: {width: 640, height: 360, fps: 30, duration: 2s, background: \"#000000\"}\ncompositions:\n  - id: main\n    layers:\n      - id: l\n        objects:\n          - {id: box, type: rect, position: [10, 10], size: [100, 50], style: {fill: \"#ff0000\"}}\n") ?? .Null
+    let (p, diags) = provide { std.sys.Host } { compile_project(root, ".", Map.new()) }
+    let errs = 0u64
+    for d in diags { if d.sev == 1u64 { errs = errs + 1u64 } }
+    assert errs == 0u64
+    assert p.compositions.len() == 1u64
+    let c = p.compositions.get_cloned(0u64) ?? Composition {}
+    assert c.layers.len() == 1u64
+    let l = c.layers.get_cloned(0u64) ?? Layer {}
+    assert l.objects.len() == 1u64
+    let o = l.objects.get_cloned(0u64) ?? Obj.bare()
+    assert o.id == "box" && o.size.0 == 100.0 && o.size.1 == 50.0
+}
+
+test "strict validation rejects unknown keys and bad schema" {
+    let root = parse_yaml_text("schema: wrong/v9\nproject: {name: T, settings: {width: 640, height: 360, fps: 30, duration: 1s}}\ncompositions:\n  - {id: main, layers: [{id: l, objects: [{id: a, type: rect, bogus_key: 1}]}]}\n") ?? .Null
+    let (_p, diags) = provide { std.sys.Host } { provide { std.sys.Host } { compile_project(root, ".", Map.new()) } }
+    let has_e001 = false
+    let has_e002 = false
+    for d in diags {
+        if d.code == "E001" { has_e001 = true }
+        if d.code == "E002" { has_e002 = true }
+    }
+    assert has_e001 && has_e002
+}
+
+test "effect missing param is E090" {
+    let root = parse_yaml_text("schema: motionrust/v1\nproject: {name: T, settings: {width: 640, height: 360, fps: 30, duration: 1s}}\ncompositions:\n  - id: main\n    effects: [{type: vignette, amount: 0.3}]\n    layers: [{id: l, objects: [{id: a, type: rect}]}]\n") ?? .Null
+    let (_p, diags) = provide { std.sys.Host } { provide { std.sys.Host } { compile_project(root, ".", Map.new()) } }
+    let has = false
+    for d in diags { if d.code == "E090" { has = true } }
+    assert has
+}

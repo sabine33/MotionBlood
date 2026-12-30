@@ -1,0 +1,767 @@
+namespace motionboood
+
+// MotionBoood CLI: a MotionRust-compatible (motionrust/v1) YAML -> video
+// command line. Verbs mirror `motionrust check|info|assets|frame|render|
+// snapshot|lint|doctor|docs`.
+
+pub struct Cli {
+    verb: str = ""
+    project: str = ""
+    extra: str = ""
+    time_s: str = ""
+    output: str = ""
+    composition: str = ""
+    timeline: str = ""
+    at_s: str = ""
+    range_s: str = ""
+    format_s: str = "png"
+    samples: u64 = 5
+    mp4: bool = false
+    strict: bool = false
+    permissive: bool = false
+    json: bool = false
+    vars: Map<str, str> = Map.new()
+}
+
+pub fn is_verb(a: str) -> bool {
+    match a {
+        "check" | "info" | "assets" | "frame" | "render" | "snapshot" | "lint" | "doctor" | "docs" | "preview" | "catalog" | "add" => true
+        _ => false,
+    }
+}
+
+pub fn parse_cli(args: Vec<str>) -> Cli {
+    let c = Cli {}
+    let i = 0u64
+    for _k in 0..args.len() {
+        if i >= args.len() { break }
+        let a = args.get_cloned(i) ?? ""
+        i = i + 1u64
+        if c.verb.len() == 0u64 && is_verb(a.clone()) {
+            c.verb = a.clone()
+            continue
+        }
+        if a == "--mp4" {
+            c.mp4 = true
+            continue
+        }
+        if a == "--strict" {
+            c.strict = true
+            continue
+        }
+        if a == "--permissive" {
+            c.permissive = true
+            continue
+        }
+        if a == "--json" {
+            c.json = true
+            continue
+        }
+        if a == "--var" && i < args.len() {
+            let kv = args.get_cloned(i) ?? ""
+            i = i + 1u64
+            let (k, v) = split_kv(kv)
+            c.vars.insert(k.clone(), v.clone())
+            continue
+        }
+        if a.starts_with("--var=") {
+            let kv = a[6u64..a.len()].clone()
+            let (k, v) = split_kv(kv)
+            c.vars.insert(k.clone(), v.clone())
+            continue
+        }
+        if a == "--time" && i < args.len() {
+            c.time_s = args.get_cloned(i) ?? ""
+            i = i + 1u64
+            continue
+        }
+        if a == "--output" && i < args.len() {
+            c.output = args.get_cloned(i) ?? ""
+            i = i + 1u64
+            continue
+        }
+        if a == "--composition" && i < args.len() {
+            c.composition = args.get_cloned(i) ?? ""
+            i = i + 1u64
+            continue
+        }
+        if a == "--timeline" && i < args.len() {
+            c.timeline = args.get_cloned(i) ?? ""
+            i = i + 1u64
+            continue
+        }
+        if a == "--at" && i < args.len() {
+            c.at_s = args.get_cloned(i) ?? ""
+            i = i + 1u64
+            continue
+        }
+        if a == "--range" && i < args.len() {
+            c.range_s = args.get_cloned(i) ?? ""
+            i = i + 1u64
+            continue
+        }
+        if a == "--format" && i < args.len() {
+            c.format_s = args.get_cloned(i) ?? ""
+            i = i + 1u64
+            continue
+        }
+        if a == "--samples" && i < args.len() {
+            c.samples = ynum_or(.Str(args.get_cloned(i) ?? "5"), 5.0).max(1.0).to_u64()
+            i = i + 1u64
+            continue
+        }
+        if a == "--quality" && i < args.len() {
+            i = i + 1u64
+            continue
+        }
+        if a == "--speed" && i < args.len() {
+            i = i + 1u64
+            continue
+        }
+        if a == "--batch" && i < args.len() {
+            i = i + 1u64
+            continue
+        }
+        if a.starts_with("-") { continue }
+        if c.project.len() == 0u64 && c.verb.len() > 0u64 {
+            c.project = a.clone()
+            continue
+        }
+        if c.extra.len() == 0u64 {
+            c.extra = a.clone()
+            continue
+        }
+    }
+    c
+}
+
+pub fn split_kv(kv: str) -> (str, str) {
+    let b = std.bytes.of_str(kv)
+    for i in 0..b.len() {
+        if b[i] == 61u8 {
+            return (kv[0u64..i].clone(), kv[i + 1u64..kv.len()].clone())
+        }
+    }
+    (kv.clone(), "")
+}
+
+pub fn outln(s: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${s}\n")?
+}
+
+pub fn out(s: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(s)?
+}
+
+pub fn print_diags(diags: Vec<Diag>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    for d in diags.clone() {
+        let tag = if d.sev == 1u64 { "error" } else { "warning" }
+        outln("$tag ${d.code}: ${d.msg}")?
+    }
+}
+
+pub fn path_exists(p: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(p)? } catch { _ => false }
+}
+
+pub fn diag_errors(diags: Vec<Diag>) -> u64 {
+    let n = 0u64
+    for d in diags.clone() { if d.sev == 1u64 { n = n + 1u64 } }
+    n
+}
+
+pub fn declared_vars(root: YVal) -> Map<str, str> {
+    let vars: Map<str, str> = Map.new()
+    let v = yget(root.clone(), "variables") ?? .Null
+    match v.clone() {
+        .Map(_) => {
+            for k in ykeys(v.clone()) {
+                vars.insert(k.clone(), ystr(yget(v.clone(), k.clone()) ?? .Null))
+            }
+        }
+        .Seq(_) => {
+            for i in 0..y_len(v.clone()) {
+                let e = yidx(v.clone(), i) ?? .Null
+                let id = ystr(yget(e.clone(), "id") ?? yget(e.clone(), "name") ?? .Null)
+                if id.len() > 0u64 {
+                    let dv = yget(e.clone(), "default") ?? yget(e.clone(), "value") ?? .Null
+                    vars.insert(id.clone(), ystr(dv.clone()))
+                }
+            }
+        }
+        _ => {}
+    }
+    vars
+}
+
+/// Load + substitute variables + merge includes + compile.
+pub fn load_project(path: str, overrides: Map<str, str>) -> (Project, Vec<Diag>) needs { std.sys.Fs } {
+    let diags: Vec<Diag> = Vec.new()
+    let text = read_text_file(path.clone())
+    match text {
+        .None => {
+            diags.push(Diag { sev: 1u64, code: "E000".clone(), msg: "cannot read project file '$path'".clone() })
+            return (Project.bare(), diags)
+        }
+        .Some(_) => {}
+    }
+    let raw = text ?? ""
+    let base_dir = dir_of(path.clone())
+    // first pass: declared variables
+    let first_root = parse_yaml_text(raw.clone()) ?? .Null
+    let vars: Map<str, str> = declared_vars(first_root.clone())
+    for k in overrides.keys_view() {
+        vars.insert(k.clone(), overrides.lookup(k) ?? "")
+    }
+    let unk: Vec<str> = Vec.new()
+    let root0 = parse_yaml_text(raw.clone()) ?? .Null
+    if y_kind(root0.clone()) == "null" {
+        diags.push(Diag { sev: 1u64, code: "E000".clone(), msg: "failed to parse YAML in '$path'".clone() })
+        return (Project.bare(), diags)
+    }
+    root0 = subst_tree(root0.clone(), vars.clone(), mut unk)
+    let root = root0.clone()
+    for un in unk.clone() {
+        diags.push(Diag { sev: 1u64, code: "E110".clone(), msg: "unknown variable '$${${un}}' (declare it under variables: or pass --var ${un}=...)".clone() })
+    }
+    // includes merge (substituted per file, main wins)
+    let incs = yget(root.clone(), "includes") ?? .Null
+    if y_kind(incs.clone()) == "seq" {
+        for i in 0..y_len(incs.clone()) {
+            let e = yidx(incs.clone(), i) ?? .Null
+            let ipath = ystr(yget(e.clone(), "path") ?? yget(e.clone(), "src") ?? .Null)
+            if y_kind(e.clone()) == "str" { ipath = ystr(e.clone()) }
+            if ipath.len() == 0u64 { continue }
+            let full = join_path(base_dir.clone(), ipath.clone())
+            let itext = read_text_file(full.clone()) ?? ""
+            if itext.len() == 0u64 {
+                diags.push(Diag { sev: 1u64, code: "E000".clone(), msg: "cannot read include '$ipath'".clone() })
+                continue
+            }
+            let iroot0 = parse_yaml_text(itext.clone()) ?? .Null
+            let iroot = subst_tree(iroot0.clone(), vars.clone(), mut unk)
+            root = merge_include(root.clone(), iroot.clone())
+        }
+    }
+    let (proj, cdiags) = compile_project(root.clone(), base_dir.clone(), overrides.clone())
+    for d in cdiags.clone() { diags.push(d.clone()) }
+    (proj, diags)
+}
+
+pub fn count_assets(p: Project) -> u64 {
+    y_len(p.assets.clone())
+}
+
+pub fn ensure_parent(path: str) needs { std.sys.Fs } {
+    if path.contains("/") {
+        let d = dir_of(path.clone())
+        let _x = try { std.sys.Fs.make_dir_all(d)? } catch { _ => return }
+    }
+}
+
+pub fn write_frame_file(f: Frame, path: str, format_s: str) -> bool needs { std.sys.Fs } {
+    ensure_parent(path.clone())
+    let img = image.Image { w: f.w.to_u32(), h: f.h.to_u32(), pixels: f.px.clone() }
+    let bytes = if format_s == "jpg" || format_s == "jpeg" {
+        try { image.jpeg_encode(img, 90u32)? } catch { _ => return false }
+    } else if format_s == "ppm" {
+        let hdr = "P6\n${f.w} ${f.h}\n255\n"
+        let bytes = std.bytes.of_str(hdr)
+        for i in 0..(f.w * f.h) {
+            bytes.push(f.px[i * 4u64])
+            bytes.push(f.px[i * 4u64 + 1u64])
+            bytes.push(f.px[i * 4u64 + 2u64])
+        }
+        try { std.sys.Fs.write(path.clone(), bytes)? } catch { _ => return false }
+        return true
+    } else {
+        try { image.png_encode(img)? } catch { _ => return false }
+    }
+    try { std.sys.Fs.write(path.clone(), bytes)? } catch { _ => return false }
+    true
+}
+
+pub fn pad_left(s0: str, width: u64) -> str {
+    let s = s0.clone()
+    for _k in 0..width {
+        if s.len() >= width { break }
+        return pad_left("0${s}", width)
+    }
+    s
+}
+
+pub fn frame_name(dir: str, idx: u64) -> str {
+    join_path(dir.clone(), "frame_${pad_left("${idx}", 6u64)}.png")
+}
+
+pub fn count_objects(objs: Vec<Obj>) -> u64 {
+    let n = 0u64
+    for o in objs.clone() {
+        n = n + 1u64 + count_objects(o.children.clone())
+    }
+    n
+}
+
+pub fn count_anims(objs: Vec<Obj>) -> u64 {
+    let n = 0u64
+    for o in objs.clone() {
+        n = n + o.anims.len() + count_anims(o.children.clone())
+    }
+    n
+}
+
+pub fn any_visible(objs: Vec<Obj>) -> bool {
+    for o in objs.clone() {
+        if o.visible && o.otype != "group" { return true }
+        if any_visible(o.children.clone()) { return true }
+    }
+    false
+}
+
+pub fn hex2(v: u8) -> str {
+    let digits = "0123456789abcdef"
+    let hi = (v / 16u8).to_u64()
+    let lo = (v % 16u8).to_u64()
+    "${digits[hi..hi + 1u64]}${digits[lo..lo + 1u64]}"
+}
+
+pub fn color_hex(c: (u8, u8, u8, f64)) -> str {
+    "#${hex2(c.0)}${hex2(c.1)}${hex2(c.2)}"
+}
+
+pub fn usage_text() -> str {
+    let s = "MotionBoood 0.1.0 — MotionScript (motionrust/v1) YAML -> video, written in Blood\n"
+    s = "${s}Usage:\n"
+    s = "${s}  motionboood check    PROJECT [--var k=v ...] [--strict|--permissive]\n"
+    s = "${s}  motionboood info     PROJECT [--var k=v ...]\n"
+    s = "${s}  motionboood assets   PROJECT\n"
+    s = "${s}  motionboood frame    PROJECT [--time 1.5s] [--composition ID|--timeline ID] [--output out.png]\n"
+    s = "${s}  motionboood render   PROJECT [--output DIR] [--mp4] [--composition ID|--timeline ID] [--var k=v ...]\n"
+    s = "${s}  motionboood snapshot PROJECT [--at \"0,1.5s,3s\" | --range 0s,4s --samples N] [--output DIR] [--format png|jpg]\n"
+    s = "${s}  motionboood lint     PROJECT [--strict] [--json]\n"
+    s = "${s}  motionboood doctor   [PROJECT]\n"
+    s = "${s}  motionboood docs     [schema|expressions|variables|camera|lint|3d]\n"
+    s
+}
+
+pub fn docs_text(topic: str) -> str {
+    match topic {
+        "expressions" => "MotionScript expressions (per frame, deterministic):\n  vars: time t duration progress fps frame iteration value\n  let x = ...;  fn f(a) = expr;  if cond { a } else { b }  cond ? a : b\n  fns: sin cos tan asin acos atan atan2 abs sign floor ceil round trunc fract sqrt hypot dist exp exp2 log log10 log2 deg rad min max pow clamp clamp01 lerp remap step smoothstep ease_in ease_out ease_in_out mod wrap pingpong noise noise2 fbm hash hash2 rand\n  consts: pi tau e   ops: + - * / % ^ ! == != < <= > >= && || ?:",
+        "variables" => "Project variables:\n  variables: {headline: \"Hello\"}      # declared defaults\n  $${name} is substituted in every string scalar before parsing;\n  $$$${name} escapes to a literal dollar-brace. Unknown -> E110.\n  Override with --var name=value (repeatable) at render/check time.",
+        "camera" => "Composition camera (2D):\n  camera: {zoom: 1.1, target: [640,360], position: [0,0], rotation: 0,\n           animate: [{property: camera.zoom, from: 1.0, to: 1.35, start: 0s, duration: 4s, easing: ease-in-out}]}\n  Animatable: camera.zoom camera.fov camera.position(.x/.y/.z)\n              camera.target(.x/.y/.z) camera.rotation(.x/.y/.z)\n  projection: perspective is accepted but MotionBoood v1 renders 2D only (MB114).",
+        "lint" => "Lint findings: missing_asset / missing_clip_composition (errors);\n  sweep_static empty_scene object_offscreen text_overflow (warnings);\n  clip_overlap zero_length_clip (warnings). --strict fails on warnings.",
+        "3d" => "Native 3D (mesh/light/perspective) is part of motionrust/v1 but not\n  rendered by MotionBoood v1: objects are skipped with warning MB114\n  and the 2D pass still renders. On the roadmap behind the 2D core.",
+        _ => "MotionScript schema (motionrust/v1) - compatible subset:\n  schema: motionrust/v1 (required)\n  project: {name, settings: {width, height, fps, duration, background, color.palette, defaults}}\n  compositions: [{id, duration, background, camera, effects, layers: [{id, order, opacity, blend_mode, objects}]}]\n  timelines: [{id, duration, work_area, tracks: [{id, clips: [{id, composition, start, duration}]}]}]\n  objects: rect rounded-rect circle ellipse line polygon star path svg text image sprite group instance\n  animations: tween | keyframes | expression | presets (fade-in, slide-in-*, pop-in, pulse, spin, bounce-in, shake)\n  easings: linear ease-in ease-out ease-in-out ease-*-cubic smoothstep cubic-bezier(..) step(..) spring hermite catmull-rom\n  Coordinates: origin top-left, +y down; position places the anchor (default top-left).",
+    }
+}
+
+pub fn verb_check(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    let (p, diags) = load_project(c.project.clone(), c.vars.clone())
+    let errs = diag_errors(diags.clone())
+    if errs == 0u64 {
+        let _ = c.strict
+        outln("OK: ${p.name} (${p.compositions.len()} compositions, ${p.timelines.len()} timelines, ${count_assets(p.clone())} assets)")?
+        print_diags(diags.clone())?
+        return 0u8
+    }
+    print_diags(diags.clone())?
+    1u8
+}
+
+pub fn verb_info(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    let (p, diags) = load_project(c.project.clone(), c.vars.clone())
+    if diag_errors(diags.clone()) > 0u64 {
+        print_diags(diags.clone())?
+        return 1u8
+    }
+    let st = p.settings.clone()
+    outln("${p.name}")?
+    outln("  canvas: ${st.w.to_u64()}x${st.h.to_u64()} @ ${st.fps} fps, duration ${st.duration}s, background ${color_hex(st.bg)}")?
+    for comp in p.compositions.clone() {
+        let (cw, ch, fps, dur) = comp_canvas(st.clone(), comp.clone())
+        let nobjs = 0u64
+        for l in comp.layers.clone() { nobjs = nobjs + count_objects(l.objects.clone()) }
+        let cam = if comp.camera is .Some(_) { ", camera" } else { "" }
+        outln("  composition ${comp.id}: ${cw.to_u64()}x${ch.to_u64()} @ ${fps} fps, ${dur}s, ${comp.layers.len()} layers, $nobjs objects$cam")?
+    }
+    for tl in p.timelines.clone() {
+        outln("  timeline ${tl.id}: ${tl.duration}s, ${tl.clips.len()} clips")?
+    }
+    if y_kind(p.variables.clone()) == "map" {
+        outln("  variables:")?
+        for k in ykeys(p.variables.clone()) {
+            outln("    $k = ${ystr(yget(p.variables.clone(), k.clone()) ?? .Null)}")?
+        }
+    }
+    print_diags(diags.clone())?
+    0u8
+}
+
+pub fn asset_rows(p: Project) -> Vec<(str, str, str, bool)> {
+    let out: Vec<(str, str, str, bool)> = Vec.new()
+    match p.assets.clone() {
+        .Map(_) => {
+            for k in ykeys(p.assets.clone()) {
+                let e = yget(p.assets.clone(), k.clone()) ?? .Null
+                out.push((k.clone(), ystr(yget(e.clone(), "type") ?? .Str("auto")), ystr(yget(e.clone(), "src") ?? .Null), ybool_or(yget(e.clone(), "preload") ?? .Null, false)))
+            }
+        }
+        .Seq(_) => {
+            for i in 0..y_len(p.assets.clone()) {
+                let e = yidx(p.assets.clone(), i) ?? .Null
+                out.push((ystr(yget(e.clone(), "id") ?? .Null), ystr(yget(e.clone(), "type") ?? .Str("auto")), ystr(yget(e.clone(), "src") ?? .Null), ybool_or(yget(e.clone(), "preload") ?? .Null, false)))
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+pub fn verb_assets(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    let (p, diags) = load_project(c.project.clone(), c.vars.clone())
+    if diag_errors(diags.clone()) > 0u64 {
+        print_diags(diags.clone())?
+        return 1u8
+    }
+    for (id, ty, src, pre) in asset_rows(p.clone()) {
+        let resolved = join_path(p.base_dir.clone(), src.clone())
+        let miss = if src.len() > 0u64 && src.starts_with("http") { "" } else if src.len() > 0u64 && !path_exists(resolved.clone()) { " (MISSING)" } else { "" }
+        let pl = if pre { "preload" } else { "-" }
+        outln("$id\t$ty\t$pl\t$src$miss")?
+    }
+    0u8
+}
+
+pub fn resolve_target(p: Project, c: Cli) -> (f64, f64, f64, f64, str, str) {
+    // (w,h,fps,duration, comp_id, timeline_id)
+    let comp_id = c.composition.clone()
+    let tl_id = if c.timeline.len() > 0u64 { c.timeline.clone() } else if comp_id.len() == 0u64 { p.default_timeline.clone() } else { "" }
+    if tl_id.len() > 0u64 {
+        match find_timeline(p.clone(), tl_id.clone()) {
+            .Some(tl) => return (p.settings.w, p.settings.h, p.settings.fps, tl.work_end.max(tl.duration), "", tl_id.clone()),
+            .None => {}
+        }
+    }
+    let cid = if comp_id.len() > 0u64 { comp_id.clone() } else { p.default_comp.clone() }
+    let comp = find_comp(p.clone(), cid.clone()) ?? (p.compositions.get_cloned(0u64) ?? Composition {})
+    let (w, h, fps, dur) = comp_canvas(p.settings.clone(), comp.clone())
+    (w, h, fps, dur, cid, "")
+}
+
+pub fn verb_frame(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    let (p, diags) = load_project(c.project.clone(), c.vars.clone())
+    if diag_errors(diags.clone()) > 0u64 {
+        print_diags(diags.clone())?
+        return 1u8
+    }
+    let (_w, _h, fps, _dur, _cid, _tid) = resolve_target(p.clone(), c.clone())
+    let t = if c.time_s.len() > 0u64 { parse_time(.Str(c.time_s.clone()), fps) } else { 0.0 }
+    let ctx0 = ImgCtx {}
+    let (f, _ctx) = render_frame(p, t, c.composition.clone(), c.timeline.clone(), ctx0)
+    let path = if c.output.len() > 0u64 { c.output.clone() } else { "frame.png" }
+    if write_frame_file(f, path.clone(), c.format_s.clone()) {
+        outln("wrote $path (${f.w}x${f.h} @ ${t}s)")?
+        return 0u8
+    }
+    outln("error: failed to write $path")?
+    1u8
+}
+
+pub fn frame_name_fmt(dir: str, idx: u64, format_s: str) -> str {
+    let ext = if format_s == "ppm" { "ppm" } else { "png" }
+    join_path(dir.clone(), "frame_${pad_left("${idx}", 6u64)}.${ext}")
+}
+
+pub fn ffmpeg_mp4_fmt(dir: str, fps: f64, out_file: str, format_s: str) -> bool needs { std.sys.Process, std.sys.Fs } {
+    let _ = format_s
+    ffmpeg_mp4(dir.clone(), fps, out_file.clone(), format_s.clone())
+}
+
+pub fn ffmpeg_mp4(dir: str, fps: f64, out_file: str, format_s: str) -> bool needs { std.sys.Process, std.sys.Fs } {
+    let fps_s = if fps == fps.round() { "${fps.to_u64()}" } else { "${fps}" }
+    let args: Vec<str> = Vec.new()
+    args.push("-y".clone())
+    args.push("-framerate".clone())
+    args.push(fps_s.clone())
+    args.push("-i".clone())
+    args.push(join_path(dir.clone(), "${if format_s == "ppm" { "frame_%06d.ppm" } else { "frame_%06d.png" }}"))
+    args.push("-c:v".clone())
+    args.push("libx264".clone())
+    args.push("-pix_fmt".clone())
+    args.push("yuv420p".clone())
+    args.push("-vf".clone())
+    args.push("pad=ceil(iw/2)*2:ceil(ih/2)*2".clone())
+    args.push(out_file.clone())
+    let cmd = std.sys.Command { program: "ffmpeg".clone(), args: args, cwd: "".clone(), stdout: std.sys.Stream.Capture, stderr: std.sys.Stream.Capture, timeout_ns: 0u64 }
+    let r = try { std.sys.Process.run(cmd)? } catch { _ => return false }
+    let _ = r
+    path_exists(out_file.clone())
+}
+
+pub fn verb_render(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let (p, diags) = load_project(c.project.clone(), c.vars.clone())
+    if diag_errors(diags.clone()) > 0u64 {
+        print_diags(diags.clone())?
+        return 1u8
+    }
+    let (_w, _h, fps, dur, _cid, tid) = resolve_target(p.clone(), c.clone())
+    let t0 = 0.0
+    let t1 = dur
+    if tid.len() > 0u64 {
+        match find_timeline(p.clone(), tid.clone()) {
+            .Some(tl) => {
+                t0 = tl.work_start
+                t1 = tl.work_end
+            }
+            .None => {}
+        }
+    }
+    let out_dir = if c.output.len() > 0u64 { c.output.clone() } else { join_path(dir_of(c.project.clone()), "output") }
+    let _mk = try { std.sys.Fs.make_dir_all(out_dir.clone())? } catch { _ => {} }
+    let nframes = (((t1 - t0) * fps).round()).max(1.0).to_u64()
+    let ctx = ImgCtx {}
+    let started = std.perf.now_ns()
+    for i in 0..nframes {
+        let t = t0 + i.to_f64() / fps
+        let (f, c2) = render_frame(p, t, c.composition.clone(), c.timeline.clone(), ctx.clone())
+        ctx = c2.clone()
+        let path = frame_name_fmt(out_dir.clone(), i, c.format_s.clone())
+        if !write_frame_file(f, path.clone(), c.format_s.clone()) {
+            outln("error: failed to write $path")?
+            return 1u8
+        }
+    }
+    let elapsed_ms = (std.perf.now_ns() - started) / 1000000u64
+    let per = if nframes > 0u64 { elapsed_ms / nframes } else { 0u64 }
+    outln("rendered $nframes frames to $out_dir in ${elapsed_ms}ms (~${per}ms/frame)")?
+    if c.mp4 {
+        let mp4_path = join_path(out_dir.clone(), "final.mp4")
+        if ffmpeg_mp4_fmt(out_dir.clone(), fps, mp4_path.clone(), c.format_s.clone()) {
+            outln("wrote $mp4_path")?
+        } else {
+            outln("error: ffmpeg MP4 encode failed (is ffmpeg on PATH?)")?
+            return 1u8
+        }
+    }
+    print_diags(diags.clone())?
+    0u8
+}
+
+pub fn snapshot_times(c: Cli, dur: f64, fps: f64) -> Vec<f64> {
+    let out: Vec<f64> = Vec.new()
+    if c.at_s.len() > 0u64 {
+        for part in c.at_s.clone().split(",") {
+            out.push(parse_time(.Str(part.clone()), fps))
+        }
+        return out
+    }
+    if c.range_s.len() > 0u64 {
+        let parts = c.range_s.clone().split(",")
+        if parts.len() >= 2u64 {
+            let a = parse_time(.Str(parts.get_cloned(0u64) ?? "0"), fps)
+            let b = parse_time(.Str(parts.get_cloned(1u64) ?? "0"), fps)
+            let n = umax(c.samples, 1u64)
+            for i in 0..n {
+                let p = if n == 1u64 { 0.0 } else { i.to_f64() / (n - 1u64).to_f64() }
+                out.push(a + (b - a) * p)
+            }
+            return out
+        }
+    }
+    let last = (dur - 1.0 / fps.max(1.0)).max(0.0)
+    for i in 0..5u64 {
+        out.push(last * i.to_f64() / 4.0)
+    }
+    out
+}
+
+pub fn verb_snapshot(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    let (p, diags) = load_project(c.project.clone(), c.vars.clone())
+    if diag_errors(diags.clone()) > 0u64 {
+        print_diags(diags.clone())?
+        return 1u8
+    }
+    let (_w, _h, fps, dur, cid, _tid) = resolve_target(p.clone(), c.clone())
+    let out_dir = if c.output.len() > 0u64 { c.output.clone() } else { join_path(join_path(dir_of(c.project.clone()), ".motionrust"), "snapshots") }
+    let _mk = try { std.sys.Fs.make_dir_all(out_dir.clone())? } catch { _ => {} }
+    let times = snapshot_times(c.clone(), dur, fps)
+    let label = if cid.len() > 0u64 { cid.clone() } else { "timeline" }
+    let ext = if c.format_s == "jpg" || c.format_s == "jpeg" { "jpg" } else { "png" }
+    let ctx = ImgCtx {}
+    let idx = 0u64
+    for t in times.clone() {
+        let (f, c2) = render_frame(p, t, c.composition.clone(), c.timeline.clone(), ctx.clone())
+        ctx = c2.clone()
+        let t_s = "${t}"
+        let path = join_path(out_dir.clone(), "snapshot_${label}_${idx}_t${t_s}.${ext}")
+        if write_frame_file(f, path.clone(), c.format_s.clone()) {
+            outln("wrote $path")?
+        } else {
+            outln("error: failed to write $path")?
+            return 1u8
+        }
+        idx = idx + 1u64
+    }
+    0u8
+}
+
+pub fn lint_findings(p: Project, diags: Vec<Diag>) -> Vec<Diag> needs { std.sys.Fs } {
+    let out: Vec<Diag> = Vec.new()
+    for d in diags.clone() { out.push(d.clone()) }
+    for (id, _ty, src, _pre) in asset_rows(p.clone()) {
+        if src.len() > 0u64 && !src.starts_with("http") {
+            let resolved = join_path(p.base_dir.clone(), src.clone())
+            if !path_exists(resolved.clone()) {
+                out.push(Diag { sev: 1u64, code: "missing_asset".clone(), msg: "asset '$id' source '$src' does not exist".clone() })
+            }
+        }
+    }
+    let st = p.settings.clone()
+    for comp in p.compositions.clone() {
+        let (_cw, _ch, _fps, dur) = comp_canvas(st.clone(), comp.clone())
+        let moving = comp.camera is .Some(_)
+        let visible_any = false
+        for l in comp.layers.clone() {
+            if count_anims(l.objects.clone()) > 0u64 { moving = true }
+            if any_visible(l.objects.clone()) { visible_any = true }
+        }
+        if dur >= 3.0 && !moving {
+            out.push(Diag { sev: 0u64, code: "sweep_static".clone(), msg: "composition '${comp.id}' is >= 3s with no visible motion".clone() })
+        }
+        if !visible_any {
+            out.push(Diag { sev: 0u64, code: "empty_scene".clone(), msg: "composition '${comp.id}' has no visible drawable objects".clone() })
+        }
+    }
+    for tl in p.timelines.clone() {
+        if tl.clips.len() == 0u64 {
+            out.push(Diag { sev: 0u64, code: "zero_duration_timeline".clone(), msg: "timeline '${tl.id}' has no clips".clone() })
+        }
+        for clip in tl.clips.clone() {
+            if clip.kind == "composition" && find_comp(p.clone(), clip.source.clone()) is .None {
+                out.push(Diag { sev: 1u64, code: "missing_clip_composition".clone(), msg: "timeline '${tl.id}' clip '${clip.id}' references unknown composition '${clip.source}'".clone() })
+            }
+            if clip.duration <= 0.0 {
+                out.push(Diag { sev: 0u64, code: "zero_length_clip".clone(), msg: "timeline '${tl.id}' clip '${clip.id}' has zero duration".clone() })
+            }
+        }
+        for i in 0..tl.clips.len() {
+            for j in (i + 1u64)..tl.clips.len() {
+                let a = tl.clips.get_cloned(i) ?? Clip {}
+                let b = tl.clips.get_cloned(j) ?? Clip {}
+                if a.start < b.start + b.duration && b.start < a.start + a.duration {
+                    out.push(Diag { sev: 0u64, code: "clip_overlap".clone(), msg: "timeline '${tl.id}' clips '${a.id}' and '${b.id}' overlap".clone() })
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn json_escape(s: str) -> str {
+    s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").clone()
+}
+
+pub fn verb_lint(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    let (p, diags) = load_project(c.project.clone(), c.vars.clone())
+    let findings = lint_findings(p.clone(), diags.clone())
+    let errs = 0u64
+    let warns = 0u64
+    for d in findings.clone() {
+        if d.sev == 1u64 { errs = errs + 1u64 } else { warns = warns + 1u64 }
+    }
+    if c.json {
+        let js = "["
+        let first = true
+        for d in findings.clone() {
+            if !first { js = "${js}," }
+            first = false
+            let sev = if d.sev == 1u64 { "error" } else { "warning" }
+            js = "${js}{\"severity\":\"${sev}\",\"code\":\"${json_escape(d.code.clone())}\",\"message\":\"${json_escape(d.msg.clone())}\"}"
+        }
+        js = "${js}]"
+        outln(js)?
+    } else {
+        print_diags(findings.clone())?
+        let mark = if errs == 0u64 { "✓" } else { "✗" }
+        outln("$mark $errs errors · $warns warnings")?
+    }
+    if errs > 0u64 { return 1u8 }
+    if c.strict && warns > 0u64 { return 1u8 }
+    0u8
+}
+
+pub fn ffmpeg_ok() -> bool needs { std.sys.Process } {
+    let cmd = std.sys.Command { program: "ffmpeg".clone(), args: Vec.filled(1u64, "-version".clone()), cwd: "".clone(), stdout: std.sys.Stream.Capture, stderr: std.sys.Stream.Capture, timeout_ns: 0u64 }
+    let r = try { std.sys.Process.run(cmd)? } catch { _ => return false }
+    let _ = r
+    true
+}
+
+pub fn verb_doctor(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    outln("MotionBoood 0.1.0 (Blood, motionrust/v1 renderer)")?
+    outln("  ffmpeg: ${if ffmpeg_ok() { "found" } else { "MISSING (needed for --mp4)" }}")?
+    if c.project.len() > 0u64 {
+        let (p, diags) = load_project(c.project.clone(), c.vars.clone())
+        let errs = diag_errors(diags.clone())
+        if errs == 0u64 {
+            outln("  project '${p.name}': OK (${p.compositions.len()} compositions, ${p.timelines.len()} timelines)")?
+            return 0u8
+        }
+        print_diags(diags.clone())?
+        return 1u8
+    }
+    0u8
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let c = parse_cli(args.clone())
+        if c.verb.len() == 0u64 || c.verb == "help" {
+            out(usage_text())?
+            return if c.verb.len() == 0u64 { 0u8 } else { 0u8 }
+        }
+        if c.verb == "docs" {
+            outln(docs_text(c.project.clone()))?
+            return 0u8
+        }
+        if c.verb == "preview" || c.verb == "catalog" || c.verb == "add" {
+            outln("error MB301: '${c.verb}' is not implemented in MotionBoood v1 (use frame/snapshot/render)")?
+            return 1u8
+        }
+        if c.verb == "doctor" {
+            return verb_doctor(c.clone())?
+        }
+        if c.project.len() == 0u64 {
+            out(usage_text())?
+            outln("error: no project file given")?
+            return 1u8
+        }
+        let cc = if c.permissive {
+            // validation level comes from the file; --permissive is accepted
+            // and recorded by rewriting is out of scope: compile honours the
+            // file's own validation field, strict by default.
+            c.clone()
+        } else { c.clone() }
+        let _ = cc
+        match c.verb.clone() {
+            "check" => return verb_check(c.clone())?,
+            "info" => return verb_info(c.clone())?,
+            "assets" => return verb_assets(c.clone())?,
+            "frame" => return verb_frame(c.clone())?,
+            "render" => return verb_render(c.clone())?,
+            "snapshot" => return verb_snapshot(c.clone())?,
+            "lint" => return verb_lint(c.clone())?,
+            _ => {}
+        }
+        out(usage_text())?
+        1u8
+    }
+}
+
+test "cli parses verbs flags vars" {
+    let c = parse_cli(["motionboood".clone(), "render".clone(), "v.yaml".clone(), "--mp4".clone(), "--var".clone(), "title=Hi".clone(), "--output".clone(), "out".clone()])
+    assert c.verb == "render" && c.project == "v.yaml" && c.mp4
+    assert (c.vars.lookup("title") ?? "") == "Hi"
+    assert c.output == "out"
+}
