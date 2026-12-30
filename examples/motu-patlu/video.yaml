@@ -1,0 +1,1396 @@
+schema: "motionrust/v1"
+validation: "strict"
+project:
+  name: "Motu Patlu Walking - MotionBoood"
+  settings:
+    width: 854
+    height: 480
+    fps: 30
+    duration: "8s"
+    background: "#8ec9e8"
+    color:
+      palette:
+        ink: "#12212f"
+compositions:
+  - id: "main"
+    duration: "8s"
+    background: "#8ec9e8"
+    layers:
+      - id: "sky"
+        objects:
+          - id: "sky_grad"
+            type: "rect"
+            position: [0, 0]
+            size: [854, 480]
+            style:
+              gradient:
+                type: "linear"
+                from: [0, 0]
+                to: [0, 480]
+                stops:
+                  - offset: 0.0
+                    color: "#6db3e8"
+                  - offset: 0.65
+                    color: "#a8d4f0"
+                  - offset: 1.0
+                    color: "#d9eefb"
+          - id: "sun"
+            type: "circle"
+            anchor: "center"
+            position: [752, 62]
+            size: [52, 52]
+            style:
+              gradient:
+                type: "radial"
+                center:
+                  - "42%"
+                  - "42%"
+                radius: "55%"
+                stops:
+                  - offset: 0.0
+                    color: "#fff3c4"
+                  - offset: 1.0
+                    color: "#ffb703"
+          - id: "cloud0"
+            type: "group"
+            position: [0, 30]
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "900 - mod(time*31.25 + 0, 1000)"
+            children:
+              - id: "cloud0a"
+                type: "ellipse"
+                anchor: "center"
+                position: [0, 0]
+                size: [92, 27]
+                style:
+                  fill: "rgba(255,255,255,0.8)"
+              - id: "cloud0b"
+                type: "circle"
+                anchor: "center"
+                position: [-26, -9]
+                size: [40, 40]
+                style:
+                  fill: "rgba(255,255,255,0.8)"
+              - id: "cloud0c"
+                type: "circle"
+                anchor: "center"
+                position: [28, -7]
+                size: [34, 34]
+                style:
+                  fill: "rgba(255,255,255,0.8)"
+          - id: "cloud1"
+            type: "group"
+            position: [0, 71]
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "900 - mod(time*31.25 + 250, 1000)"
+            children:
+              - id: "cloud1a"
+                type: "ellipse"
+                anchor: "center"
+                position: [0, 0]
+                size: [92, 27]
+                style:
+                  fill: "rgba(255,255,255,0.8)"
+              - id: "cloud1b"
+                type: "circle"
+                anchor: "center"
+                position: [-26, -9]
+                size: [40, 40]
+                style:
+                  fill: "rgba(255,255,255,0.8)"
+              - id: "cloud1c"
+                type: "circle"
+                anchor: "center"
+                position: [28, -7]
+                size: [34, 34]
+                style:
+                  fill: "rgba(255,255,255,0.8)"
+          - id: "cloud2"
+            type: "group"
+            position: [0, 112]
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "900 - mod(time*31.25 + 500, 1000)"
+            children:
+              - id: "cloud2a"
+                type: "ellipse"
+                anchor: "center"
+                position: [0, 0]
+                size: [92, 27]
+                style:
+                  fill: "rgba(255,255,255,0.8)"
+              - id: "cloud2b"
+                type: "circle"
+                anchor: "center"
+                position: [-26, -9]
+                size: [40, 40]
+                style:
+                  fill: "rgba(255,255,255,0.8)"
+              - id: "cloud2c"
+                type: "circle"
+                anchor: "center"
+                position: [28, -7]
+                size: [34, 34]
+                style:
+                  fill: "rgba(255,255,255,0.8)"
+          - id: "cloud3"
+            type: "group"
+            position: [0, 58]
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "900 - mod(time*31.25 + 750, 1000)"
+            children:
+              - id: "cloud3a"
+                type: "ellipse"
+                anchor: "center"
+                position: [0, 0]
+                size: [92, 27]
+                style:
+                  fill: "rgba(255,255,255,0.8)"
+              - id: "cloud3b"
+                type: "circle"
+                anchor: "center"
+                position: [-26, -9]
+                size: [40, 40]
+                style:
+                  fill: "rgba(255,255,255,0.8)"
+              - id: "cloud3c"
+                type: "circle"
+                anchor: "center"
+                position: [28, -7]
+                size: [34, 34]
+                style:
+                  fill: "rgba(255,255,255,0.8)"
+      - id: "bg_far"
+        objects:
+          - id: "bld0"
+            type: "group"
+            position: [0, 0]
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*70 + 0, 1680)"
+            children:
+              - id: "bld0body"
+                type: "rect"
+                position: [0, 312]
+                size: [150, 120]
+                style:
+                  fill: "#7d9bbd"
+              - id: "bld0roof"
+                type: "rect"
+                position: [-6, 304]
+                size: [162, 12]
+                style:
+                  fill: "#5d4a6b"
+              - id: "bld0w1"
+                type: "rect"
+                position: [22, 336]
+                size: [18, 24]
+                style:
+                  fill: "#e8f4ff"
+              - id: "bld0w2"
+                type: "rect"
+                position: [66, 336]
+                size: [18, 24]
+                style:
+                  fill: "#e8f4ff"
+              - id: "bld0w3"
+                type: "rect"
+                position: [110, 336]
+                size: [18, 24]
+                style:
+                  fill: "#ffe9a8"
+          - id: "bld1"
+            type: "group"
+            position: [0, 0]
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*70 + 280, 1680)"
+            children:
+              - id: "bld1body"
+                type: "rect"
+                position: [0, 259]
+                size: [150, 173]
+                style:
+                  fill: "#8aa7a0"
+              - id: "bld1roof"
+                type: "rect"
+                position: [-6, 251]
+                size: [162, 12]
+                style:
+                  fill: "#5d4a6b"
+              - id: "bld1w1"
+                type: "rect"
+                position: [22, 283]
+                size: [18, 24]
+                style:
+                  fill: "#e8f4ff"
+              - id: "bld1w2"
+                type: "rect"
+                position: [66, 283]
+                size: [18, 24]
+                style:
+                  fill: "#e8f4ff"
+              - id: "bld1w3"
+                type: "rect"
+                position: [110, 283]
+                size: [18, 24]
+                style:
+                  fill: "#ffe9a8"
+          - id: "bld2"
+            type: "group"
+            position: [0, 0]
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*70 + 560, 1680)"
+            children:
+              - id: "bld2body"
+                type: "rect"
+                position: [0, 296]
+                size: [150, 136]
+                style:
+                  fill: "#a08bb5"
+              - id: "bld2roof"
+                type: "rect"
+                position: [-6, 288]
+                size: [162, 12]
+                style:
+                  fill: "#5d4a6b"
+              - id: "bld2w1"
+                type: "rect"
+                position: [22, 320]
+                size: [18, 24]
+                style:
+                  fill: "#e8f4ff"
+              - id: "bld2w2"
+                type: "rect"
+                position: [66, 320]
+                size: [18, 24]
+                style:
+                  fill: "#e8f4ff"
+              - id: "bld2w3"
+                type: "rect"
+                position: [110, 320]
+                size: [18, 24]
+                style:
+                  fill: "#ffe9a8"
+          - id: "bld3"
+            type: "group"
+            position: [0, 0]
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*70 + 840, 1680)"
+            children:
+              - id: "bld3body"
+                type: "rect"
+                position: [0, 243]
+                size: [150, 189]
+                style:
+                  fill: "#7d9bbd"
+              - id: "bld3roof"
+                type: "rect"
+                position: [-6, 235]
+                size: [162, 12]
+                style:
+                  fill: "#5d4a6b"
+              - id: "bld3w1"
+                type: "rect"
+                position: [22, 267]
+                size: [18, 24]
+                style:
+                  fill: "#e8f4ff"
+              - id: "bld3w2"
+                type: "rect"
+                position: [66, 267]
+                size: [18, 24]
+                style:
+                  fill: "#e8f4ff"
+              - id: "bld3w3"
+                type: "rect"
+                position: [110, 267]
+                size: [18, 24]
+                style:
+                  fill: "#ffe9a8"
+          - id: "bld4"
+            type: "group"
+            position: [0, 0]
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*70 + 1120, 1680)"
+            children:
+              - id: "bld4body"
+                type: "rect"
+                position: [0, 280]
+                size: [150, 152]
+                style:
+                  fill: "#8aa7a0"
+              - id: "bld4roof"
+                type: "rect"
+                position: [-6, 272]
+                size: [162, 12]
+                style:
+                  fill: "#5d4a6b"
+              - id: "bld4w1"
+                type: "rect"
+                position: [22, 304]
+                size: [18, 24]
+                style:
+                  fill: "#e8f4ff"
+              - id: "bld4w2"
+                type: "rect"
+                position: [66, 304]
+                size: [18, 24]
+                style:
+                  fill: "#e8f4ff"
+              - id: "bld4w3"
+                type: "rect"
+                position: [110, 304]
+                size: [18, 24]
+                style:
+                  fill: "#ffe9a8"
+          - id: "bld5"
+            type: "group"
+            position: [0, 0]
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*70 + 1400, 1680)"
+            children:
+              - id: "bld5body"
+                type: "rect"
+                position: [0, 227]
+                size: [150, 205]
+                style:
+                  fill: "#a08bb5"
+              - id: "bld5roof"
+                type: "rect"
+                position: [-6, 219]
+                size: [162, 12]
+                style:
+                  fill: "#5d4a6b"
+              - id: "bld5w1"
+                type: "rect"
+                position: [22, 251]
+                size: [18, 24]
+                style:
+                  fill: "#e8f4ff"
+              - id: "bld5w2"
+                type: "rect"
+                position: [66, 251]
+                size: [18, 24]
+                style:
+                  fill: "#e8f4ff"
+              - id: "bld5w3"
+                type: "rect"
+                position: [110, 251]
+                size: [18, 24]
+                style:
+                  fill: "#ffe9a8"
+      - id: "ground"
+        objects:
+          - id: "ground_band"
+            type: "rect"
+            position: [0, 432]
+            size: [854, 48]
+            style:
+              fill: "#5d8a68"
+          - id: "road"
+            type: "rect"
+            position: [0, 432]
+            size: [854, 30]
+            style:
+              fill: "#8d8574"
+          - id: "post0"
+            type: "group"
+            position: [0, 0]
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*180 + 180, 1440)"
+            children:
+              - id: "post0p"
+                type: "rect"
+                position: [0, 352]
+                size: [7, 82]
+                style:
+                  fill: "#31435f"
+              - id: "post0l"
+                type: "circle"
+                anchor: "center"
+                position: [3, 346]
+                size: [13, 13]
+                style:
+                  fill: "#ffd166"
+          - id: "post1"
+            type: "group"
+            position: [0, 0]
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*180 + 540, 1440)"
+            children:
+              - id: "post1p"
+                type: "rect"
+                position: [0, 352]
+                size: [7, 82]
+                style:
+                  fill: "#31435f"
+              - id: "post1l"
+                type: "circle"
+                anchor: "center"
+                position: [3, 346]
+                size: [13, 13]
+                style:
+                  fill: "#ffd166"
+          - id: "post2"
+            type: "group"
+            position: [0, 0]
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*180 + 900, 1440)"
+            children:
+              - id: "post2p"
+                type: "rect"
+                position: [0, 352]
+                size: [7, 82]
+                style:
+                  fill: "#31435f"
+              - id: "post2l"
+                type: "circle"
+                anchor: "center"
+                position: [3, 346]
+                size: [13, 13]
+                style:
+                  fill: "#ffd166"
+          - id: "post3"
+            type: "group"
+            position: [0, 0]
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*180 + 1260, 1440)"
+            children:
+              - id: "post3p"
+                type: "rect"
+                position: [0, 352]
+                size: [7, 82]
+                style:
+                  fill: "#31435f"
+              - id: "post3l"
+                type: "circle"
+                anchor: "center"
+                position: [3, 346]
+                size: [13, 13]
+                style:
+                  fill: "#ffd166"
+          - id: "dash0"
+            type: "rect"
+            position: [0, 452]
+            size: [42, 6]
+            style:
+              fill: "#f3e9c8"
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*180 + 0, 1440)"
+          - id: "dash1"
+            type: "rect"
+            position: [0, 452]
+            size: [42, 6]
+            style:
+              fill: "#f3e9c8"
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*180 + 180, 1440)"
+          - id: "dash2"
+            type: "rect"
+            position: [0, 452]
+            size: [42, 6]
+            style:
+              fill: "#f3e9c8"
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*180 + 360, 1440)"
+          - id: "dash3"
+            type: "rect"
+            position: [0, 452]
+            size: [42, 6]
+            style:
+              fill: "#f3e9c8"
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*180 + 540, 1440)"
+          - id: "dash4"
+            type: "rect"
+            position: [0, 452]
+            size: [42, 6]
+            style:
+              fill: "#f3e9c8"
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*180 + 720, 1440)"
+          - id: "dash5"
+            type: "rect"
+            position: [0, 452]
+            size: [42, 6]
+            style:
+              fill: "#f3e9c8"
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*180 + 900, 1440)"
+          - id: "dash6"
+            type: "rect"
+            position: [0, 452]
+            size: [42, 6]
+            style:
+              fill: "#f3e9c8"
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*180 + 1080, 1440)"
+          - id: "dash7"
+            type: "rect"
+            position: [0, 452]
+            size: [42, 6]
+            style:
+              fill: "#f3e9c8"
+            animations:
+              - property: "x"
+                start: "0s"
+                duration: "8s"
+                expression: "980 - mod(time*180 + 1260, 1440)"
+          - id: "m_shadow"
+            type: "ellipse"
+            anchor: "center"
+            position: [330, 438]
+            size: [104, 13]
+            style:
+              fill: "rgba(20, 30, 20, 0.32)"
+            animations:
+              - property: "scale"
+                start: "0s"
+                duration: "8s"
+                expression: "1 - 0.12*abs(sin(time*6.28318 + 0.35))"
+          - id: "p_shadow"
+            type: "ellipse"
+            anchor: "center"
+            position: [548, 438]
+            size: [76, 11]
+            style:
+              fill: "rgba(20, 30, 20, 0.32)"
+            animations:
+              - property: "scale"
+                start: "0s"
+                duration: "8s"
+                expression: "1 - 0.12*abs(sin(time*6.28318 + 0.75))"
+      - id: "duo"
+        objects:
+          - id: "patlu"
+            type: "group"
+            position: [548, 324]
+            scale: 0.94
+            animations:
+              - property: "y"
+                start: "0s"
+                duration: "8s"
+                expression: "324 - 4*abs(sin(time*6.28318 + 0.75))"
+              - property: "rotation"
+                start: "0s"
+                duration: "8s"
+                expression: "1.6*sin(time*6.28318 + 0.4)"
+            children:
+              - id: "p_arm_far"
+                type: "group"
+                position: [-6, -88]
+                anchor: "top-center"
+                animations:
+                  - property: "rotation"
+                    start: "0s"
+                    duration: "8s"
+                    expression: "30*sin(time*6.28318 + 0.4)"
+                children:
+                  - id: "p_arm_far_upper_line"
+                    type: "line"
+                    vertices:
+                      - - 0
+                        - 0
+                      - - 0
+                        - 42
+                    size: [0, 42]
+                    style:
+                      stroke: "#f7d774"
+                      stroke_width: 7
+                      cap: "round"
+                  - id: "p_arm_far_fore"
+                    type: "group"
+                    position: [0, 42]
+                    anchor: "top-center"
+                    animations:
+                      - property: "rotation"
+                        start: "0s"
+                        duration: "8s"
+                        expression: "-18 + 8*sin(time*6.28318 + 0.4 + 0.7)"
+                    children:
+                      - id: "p_arm_far_fore_line"
+                        type: "line"
+                        vertices:
+                          - - 0
+                            - 0
+                          - - 0
+                            - 40
+                        size: [0, 40]
+                        style:
+                          stroke: "#eec39e"
+                          stroke_width: 6
+                          cap: "round"
+                      - id: "p_arm_far_hand"
+                        type: "circle"
+                        anchor: "center"
+                        position: [0, 42]
+                        size: [9, 9]
+                        style:
+                          fill: "#eec39e"
+              - id: "p_torso"
+                type: "group"
+                position: [0, 0]
+                animations:
+                  - property: "rotation"
+                    start: "0s"
+                    duration: "8s"
+                    expression: "4 + 2.5*sin(time*6.28318 + 0.4)"
+                children:
+                  - id: "p_leg_far"
+                    type: "group"
+                    position: [3, 3]
+                    anchor: "top-center"
+                    animations:
+                      - property: "rotation"
+                        start: "0s"
+                        duration: "8s"
+                        expression: "34*sin(time*6.28318 + 3.54159)"
+                    children:
+                      - id: "p_leg_far_thigh_line"
+                        type: "line"
+                        vertices:
+                          - - 0
+                            - 0
+                          - - 0
+                            - 58
+                        size: [0, 58]
+                        style:
+                          stroke: "#4a6fa5"
+                          stroke_width: 9
+                          cap: "round"
+                      - id: "p_leg_far_shin"
+                        type: "group"
+                        position: [0, 58]
+                        anchor: "top-center"
+                        animations:
+                          - property: "rotation"
+                            start: "0s"
+                            duration: "8s"
+                            expression: "max(-42, -12 - 27*pow(max(0, sin(time*6.28318 + 3.54159 - 1.15)), 1.5))"
+                        children:
+                          - id: "p_leg_far_shin_line"
+                            type: "line"
+                            vertices:
+                              - - 0
+                                - 0
+                              - - 0
+                                - 56
+                            size: [0, 56]
+                            style:
+                              stroke: "#4a6fa5"
+                              stroke_width: 8
+                              cap: "round"
+                          - id: "p_leg_far_foot"
+                            type: "group"
+                            position: [0, 56]
+                            anchor: "top-center"
+                            animations:
+                              - property: "rotation"
+                                start: "0s"
+                                duration: "8s"
+                                expression: "-(34*sin(time*6.28318 + 3.54159) + -12 - 27*sin(time*6.28318 + 3.54159 - 1.15)) + 13*sin(time*6.28318 + 3.54159 - 2.1)"
+                            children:
+                              - id: "p_leg_far_foot_line"
+                                type: "line"
+                                vertices:
+                                  - - 0
+                                    - 0
+                                  - - 17
+                                    - 3
+                                size: [17, 3]
+                                style:
+                                  stroke: "#6b4a2b"
+                                  stroke_width: 8
+                                  cap: "round"
+                  - id: "p_shirt"
+                    type: "rounded-rect"
+                    position: [-12, -98]
+                    size: [25, 102]
+                    corner_radius: 10
+                    style:
+                      fill: "#f7d774"
+                  - id: "p_collar"
+                    type: "rect"
+                    position: [-11, -98]
+                    size: [23, 12]
+                    style:
+                      fill: "#eec95e"
+                  - id: "p_head_g"
+                    type: "group"
+                    position: [2, -96]
+                    animations:
+                      - property: "rotation"
+                        start: "0s"
+                        duration: "8s"
+                        expression: "-3 - 2.4*sin(time*6.28318 + 0.4 + 0.5)"
+                    children:
+                      - id: "p_neck"
+                        type: "rect"
+                        position: [-4, -16]
+                        size: [9, 20]
+                        style:
+                          fill: "#eec39e"
+                      - id: "p_head"
+                        type: "ellipse"
+                        anchor: "center"
+                        position: [3, -34]
+                        size: [32, 46]
+                        style:
+                          fill: "#eec39e"
+                      - id: "p_nose"
+                        type: "ellipse"
+                        anchor: "center"
+                        position: [19, -31]
+                        size: [17, 8]
+                        rotation: 24
+                        style:
+                          fill: "#dda87c"
+                      - id: "p_eye"
+                        type: "circle"
+                        anchor: "center"
+                        position: [12, -39]
+                        size: [5, 5]
+                        style:
+                          fill: "#26303f"
+                      - id: "p_glass"
+                        type: "circle"
+                        anchor: "center"
+                        position: [12, -39]
+                        size: [15, 15]
+                        style:
+                          stroke: "#26303f"
+                          stroke_width: 2
+                      - id: "p_temple"
+                        type: "line"
+                        vertices:
+                          - - 3
+                            - -42
+                          - - -8
+                            - -44
+                        size: [11, 2]
+                        style:
+                          stroke: "#26303f"
+                          stroke_width: 2
+                      - id: "p_mouth"
+                        type: "ellipse"
+                        anchor: "center"
+                        position: [13, -19]
+                        size: [12, 5]
+                        rotation: 10
+                        style:
+                          fill: "#8a5a44"
+                      - id: "p_hair1"
+                        type: "circle"
+                        anchor: "center"
+                        position: [-11, -48]
+                        size: [9, 8]
+                        style:
+                          fill: "#26303f"
+                      - id: "p_hair2"
+                        type: "circle"
+                        anchor: "center"
+                        position: [-13, -38]
+                        size: [8, 11]
+                        style:
+                          fill: "#26303f"
+                      - id: "p_shine"
+                        type: "ellipse"
+                        anchor: "center"
+                        position: [-4, -50]
+                        size: [15, 8]
+                        rotation: -20
+                        style:
+                          fill: "rgba(255,255,255,0.4)"
+              - id: "p_leg_near"
+                type: "group"
+                position: [-2, 3]
+                anchor: "top-center"
+                animations:
+                  - property: "rotation"
+                    start: "0s"
+                    duration: "8s"
+                    expression: "34*sin(time*6.28318 + 0.4)"
+                children:
+                  - id: "p_leg_near_thigh_line"
+                    type: "line"
+                    vertices:
+                      - - 0
+                        - 0
+                      - - 0
+                        - 58
+                    size: [0, 58]
+                    style:
+                      stroke: "#4a6fa5"
+                      stroke_width: 9
+                      cap: "round"
+                  - id: "p_leg_near_shin"
+                    type: "group"
+                    position: [0, 58]
+                    anchor: "top-center"
+                    animations:
+                      - property: "rotation"
+                        start: "0s"
+                        duration: "8s"
+                        expression: "max(-42, -12 - 27*pow(max(0, sin(time*6.28318 + 0.4 - 1.15)), 1.5))"
+                    children:
+                      - id: "p_leg_near_shin_line"
+                        type: "line"
+                        vertices:
+                          - - 0
+                            - 0
+                          - - 0
+                            - 56
+                        size: [0, 56]
+                        style:
+                          stroke: "#4a6fa5"
+                          stroke_width: 8
+                          cap: "round"
+                      - id: "p_leg_near_foot"
+                        type: "group"
+                        position: [0, 56]
+                        anchor: "top-center"
+                        animations:
+                          - property: "rotation"
+                            start: "0s"
+                            duration: "8s"
+                            expression: "-(34*sin(time*6.28318 + 0.4) + -12 - 27*sin(time*6.28318 + 0.4 - 1.15)) + 13*sin(time*6.28318 + 0.4 - 2.1)"
+                        children:
+                          - id: "p_leg_near_foot_line"
+                            type: "line"
+                            vertices:
+                              - - 0
+                                - 0
+                              - - 17
+                                - 3
+                            size: [17, 3]
+                            style:
+                              stroke: "#6b4a2b"
+                              stroke_width: 8
+                              cap: "round"
+              - id: "p_arm_near"
+                type: "group"
+                position: [6, -90]
+                anchor: "top-center"
+                animations:
+                  - property: "rotation"
+                    start: "0s"
+                    duration: "8s"
+                    expression: "30*sin(time*6.28318 + 3.54159)"
+                children:
+                  - id: "p_arm_near_upper_line"
+                    type: "line"
+                    vertices:
+                      - - 0
+                        - 0
+                      - - 0
+                        - 42
+                    size: [0, 42]
+                    style:
+                      stroke: "#f7d774"
+                      stroke_width: 7
+                      cap: "round"
+                  - id: "p_arm_near_fore"
+                    type: "group"
+                    position: [0, 42]
+                    anchor: "top-center"
+                    animations:
+                      - property: "rotation"
+                        start: "0s"
+                        duration: "8s"
+                        expression: "-18 + 8*sin(time*6.28318 + 3.54159 + 0.7)"
+                    children:
+                      - id: "p_arm_near_fore_line"
+                        type: "line"
+                        vertices:
+                          - - 0
+                            - 0
+                          - - 0
+                            - 40
+                        size: [0, 40]
+                        style:
+                          stroke: "#eec39e"
+                          stroke_width: 6
+                          cap: "round"
+                      - id: "p_arm_near_hand"
+                        type: "circle"
+                        anchor: "center"
+                        position: [0, 42]
+                        size: [9, 9]
+                        style:
+                          fill: "#eec39e"
+          - id: "motu"
+            type: "group"
+            position: [330, 336]
+            anchor: "top-left"
+            animations:
+              - property: "y"
+                start: "0s"
+                duration: "8s"
+                expression: "336 - 6.5*abs(sin(time*6.28318 + 0.35))"
+              - property: "rotation"
+                start: "0s"
+                duration: "8s"
+                expression: "2.6*sin(time*6.28318 + 0)"
+            children:
+              - id: "m_arm_far"
+                type: "group"
+                position: [-14, -74]
+                anchor: "top-center"
+                animations:
+                  - property: "rotation"
+                    start: "0s"
+                    duration: "8s"
+                    expression: "16*sin(time*6.28318 + 0)"
+                children:
+                  - id: "m_arm_far_upper_line"
+                    type: "line"
+                    vertices:
+                      - - 0
+                        - 0
+                      - - 0
+                        - 36
+                    size: [0, 36]
+                    style:
+                      stroke: "#e86a92"
+                      stroke_width: 13
+                      cap: "round"
+                  - id: "m_arm_far_fore"
+                    type: "group"
+                    position: [0, 36]
+                    anchor: "top-center"
+                    animations:
+                      - property: "rotation"
+                        start: "0s"
+                        duration: "8s"
+                        expression: "-26 + 8*sin(time*6.28318 + 0 + 0.7)"
+                    children:
+                      - id: "m_arm_far_fore_line"
+                        type: "line"
+                        vertices:
+                          - - 0
+                            - 0
+                          - - 0
+                            - 34
+                        size: [0, 34]
+                        style:
+                          stroke: "#e8b28a"
+                          stroke_width: 12
+                          cap: "round"
+                      - id: "m_arm_far_hand"
+                        type: "circle"
+                        anchor: "center"
+                        position: [0, 36]
+                        size: [13, 13]
+                        style:
+                          fill: "#e8b28a"
+              - id: "m_torso"
+                type: "group"
+                position: [0, 0]
+                animations:
+                  - property: "rotation"
+                    start: "0s"
+                    duration: "8s"
+                    expression: "7 + 2*sin(time*6.28318 + 0)"
+                children:
+                  - id: "m_leg_far"
+                    type: "group"
+                    position: [5, 3]
+                    anchor: "top-center"
+                    animations:
+                      - property: "rotation"
+                        start: "0s"
+                        duration: "8s"
+                        expression: "26*sin(time*6.28318 + 3.14159)"
+                    children:
+                      - id: "m_leg_far_thigh_line"
+                        type: "line"
+                        vertices:
+                          - - 0
+                            - 0
+                          - - 0
+                            - 44
+                        size: [0, 44]
+                        style:
+                          stroke: "#f3ead8"
+                          stroke_width: 17
+                          cap: "round"
+                      - id: "m_leg_far_shin"
+                        type: "group"
+                        position: [0, 44]
+                        anchor: "top-center"
+                        animations:
+                          - property: "rotation"
+                            start: "0s"
+                            duration: "8s"
+                            expression: "max(-42, -10 - 22*pow(max(0, sin(time*6.28318 + 3.14159 - 1.15)), 1.5))"
+                        children:
+                          - id: "m_leg_far_shin_line"
+                            type: "line"
+                            vertices:
+                              - - 0
+                                - 0
+                              - - 0
+                                - 42
+                            size: [0, 42]
+                            style:
+                              stroke: "#f3ead8"
+                              stroke_width: 16
+                              cap: "round"
+                          - id: "m_leg_far_foot"
+                            type: "group"
+                            position: [0, 42]
+                            anchor: "top-center"
+                            animations:
+                              - property: "rotation"
+                                start: "0s"
+                                duration: "8s"
+                                expression: "-(26*sin(time*6.28318 + 3.14159) + -10 - 22*sin(time*6.28318 + 3.14159 - 1.15)) + 13*sin(time*6.28318 + 3.14159 - 2.1)"
+                            children:
+                              - id: "m_leg_far_foot_line"
+                                type: "line"
+                                vertices:
+                                  - - 0
+                                    - 0
+                                  - - 17
+                                    - 3
+                                size: [17, 3]
+                                style:
+                                  stroke: "#8a5a33"
+                                  stroke_width: 10
+                                  cap: "round"
+                  - id: "m_kurta"
+                    type: "rounded-rect"
+                    position: [-31, -92]
+                    size: [62, 98]
+                    corner_radius: 24
+                    style:
+                      fill: "#f6f1e7"
+                  - id: "m_vest"
+                    type: "rounded-rect"
+                    position: [-32, -92]
+                    size: [64, 62]
+                    corner_radius: 22
+                    style:
+                      fill: "#e86a92"
+                  - id: "m_belly"
+                    type: "ellipse"
+                    anchor: "center"
+                    position: [16, -36]
+                    size: [40, 46]
+                    style:
+                      fill: "#ef7fa5"
+                    animations:
+                      - property: "scale"
+                        start: "0s"
+                        duration: "8s"
+                        expression: "1 + 0.055*sin(time*12.566 - 1.3)"
+                      - property: "y"
+                        start: "0s"
+                        duration: "8s"
+                        expression: "-36 + 2.6*sin(time*12.566 - 1.3)"
+                  - id: "m_btn1"
+                    type: "circle"
+                    anchor: "center"
+                    position: [20, -58]
+                    size: [6, 6]
+                    style:
+                      fill: "#7a2b47"
+                  - id: "m_btn2"
+                    type: "circle"
+                    anchor: "center"
+                    position: [23, -44]
+                    size: [6, 6]
+                    style:
+                      fill: "#7a2b47"
+                  - id: "motu_head_g"
+                    type: "group"
+                    position: [4, -86]
+                    animations:
+                      - property: "rotation"
+                        start: "0s"
+                        duration: "8s"
+                        expression: "-5 - 2*sin(time*6.28318 + 0 + 0.5)"
+                    children:
+                      - id: "m_neck"
+                        type: "rect"
+                        position: [-7, -4]
+                        size: [15, 16]
+                        style:
+                          fill: "#e8b28a"
+                      - id: "m_head"
+                        type: "circle"
+                        anchor: "center"
+                        position: [3, -26]
+                        size: [52, 52]
+                        style:
+                          fill: "#e8b28a"
+                      - id: "m_nose"
+                        type: "circle"
+                        anchor: "center"
+                        position: [26, -22]
+                        size: [13, 13]
+                        style:
+                          fill: "#dda87c"
+                      - id: "m_eye"
+                        type: "circle"
+                        anchor: "center"
+                        position: [18, -31]
+                        size: [6, 6]
+                        style:
+                          fill: "#26303f"
+                      - id: "m_brow"
+                        type: "rect"
+                        position: [10, -39]
+                        size: [14, 4]
+                        rotation: -12
+                        style:
+                          fill: "#26303f"
+                      - id: "m_mo1"
+                        type: "ellipse"
+                        anchor: "center"
+                        position: [17, -13]
+                        size: [27, 9]
+                        rotation: -14
+                        style:
+                          fill: "#26303f"
+                      - id: "m_mo2"
+                        type: "ellipse"
+                        anchor: "center"
+                        position: [24, -10]
+                        size: [20, 8]
+                        rotation: 16
+                        style:
+                          fill: "#26303f"
+                      - id: "m_tuft1"
+                        type: "circle"
+                        anchor: "center"
+                        position: [-14, -44]
+                        size: [11, 9]
+                        style:
+                          fill: "#26303f"
+                      - id: "m_tuft2"
+                        type: "circle"
+                        anchor: "center"
+                        position: [-5, -49]
+                        size: [12, 10]
+                        style:
+                          fill: "#26303f"
+                      - id: "m_tuft3"
+                        type: "circle"
+                        anchor: "center"
+                        position: [-20, -36]
+                        size: [9, 12]
+                        style:
+                          fill: "#26303f"
+                      - id: "m_shine"
+                        type: "ellipse"
+                        anchor: "center"
+                        position: [-6, -38]
+                        size: [18, 9]
+                        rotation: -24
+                        style:
+                          fill: "rgba(255,255,255,0.35)"
+              - id: "m_leg_near"
+                type: "group"
+                position: [-4, 3]
+                anchor: "top-center"
+                animations:
+                  - property: "rotation"
+                    start: "0s"
+                    duration: "8s"
+                    expression: "26*sin(time*6.28318 + 0)"
+                children:
+                  - id: "m_leg_near_thigh_line"
+                    type: "line"
+                    vertices:
+                      - - 0
+                        - 0
+                      - - 0
+                        - 44
+                    size: [0, 44]
+                    style:
+                      stroke: "#f3ead8"
+                      stroke_width: 17
+                      cap: "round"
+                  - id: "m_leg_near_shin"
+                    type: "group"
+                    position: [0, 44]
+                    anchor: "top-center"
+                    animations:
+                      - property: "rotation"
+                        start: "0s"
+                        duration: "8s"
+                        expression: "max(-42, -10 - 22*pow(max(0, sin(time*6.28318 + 0 - 1.15)), 1.5))"
+                    children:
+                      - id: "m_leg_near_shin_line"
+                        type: "line"
+                        vertices:
+                          - - 0
+                            - 0
+                          - - 0
+                            - 42
+                        size: [0, 42]
+                        style:
+                          stroke: "#f3ead8"
+                          stroke_width: 16
+                          cap: "round"
+                      - id: "m_leg_near_foot"
+                        type: "group"
+                        position: [0, 42]
+                        anchor: "top-center"
+                        animations:
+                          - property: "rotation"
+                            start: "0s"
+                            duration: "8s"
+                            expression: "-(26*sin(time*6.28318 + 0) + -10 - 22*sin(time*6.28318 + 0 - 1.15)) + 13*sin(time*6.28318 + 0 - 2.1)"
+                        children:
+                          - id: "m_leg_near_foot_line"
+                            type: "line"
+                            vertices:
+                              - - 0
+                                - 0
+                              - - 17
+                                - 3
+                            size: [17, 3]
+                            style:
+                              stroke: "#8a5a33"
+                              stroke_width: 10
+                              cap: "round"
+              - id: "m_arm_near"
+                type: "group"
+                position: [13, -76]
+                anchor: "top-center"
+                animations:
+                  - property: "rotation"
+                    start: "0s"
+                    duration: "8s"
+                    expression: "16*sin(time*6.28318 + 3.14159)"
+                children:
+                  - id: "m_arm_near_upper_line"
+                    type: "line"
+                    vertices:
+                      - - 0
+                        - 0
+                      - - 0
+                        - 36
+                    size: [0, 36]
+                    style:
+                      stroke: "#e86a92"
+                      stroke_width: 13
+                      cap: "round"
+                  - id: "m_arm_near_fore"
+                    type: "group"
+                    position: [0, 36]
+                    anchor: "top-center"
+                    animations:
+                      - property: "rotation"
+                        start: "0s"
+                        duration: "8s"
+                        expression: "-26 + 8*sin(time*6.28318 + 3.14159 + 0.7)"
+                    children:
+                      - id: "m_arm_near_fore_line"
+                        type: "line"
+                        vertices:
+                          - - 0
+                            - 0
+                          - - 0
+                            - 34
+                        size: [0, 34]
+                        style:
+                          stroke: "#e8b28a"
+                          stroke_width: 12
+                          cap: "round"
+                      - id: "m_arm_near_hand"
+                        type: "circle"
+                        anchor: "center"
+                        position: [0, 36]
+                        size: [13, 13]
+                        style:
+                          fill: "#e8b28a"
+      - id: "hud"
+        objects:
+          - id: "title"
+            type: "text"
+            text: "MOTU PATLU"
+            position: [28, 20]
+            text_reveal:
+              mode: "characters"
+              start: "0.2s"
+              duration: "1.1s"
+            style:
+              font_size: 30
+              color: "#12212f"
+              letter_spacing: 3
+          - id: "sub"
+            type: "text"
+            text: "WALKING DUO \u00b7 PROCEDURAL GAIT \u00b7 BLOOD ENGINE"
+            position: [28, 58]
+            style:
+              font_size: 12
+              color: "#2c4a63"
+              letter_spacing: 2
+            animations:
+              - preset: "fade-in"
+                start: "0.8s"
+                duration: "1s"
