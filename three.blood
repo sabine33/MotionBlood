@@ -1,0 +1,945 @@
+namespace motionboood
+
+// Native 3D pass (the part of motionrust/v1 MotionBoood v1 originally
+// skipped): procedural primitives (sphere/ring/box/plane/disc/cylinder/
+// cone/torus/inline), procedural materials (sun/earth/mars/bands/noise/
+// rock/rings/solid), point/directional/ambient lights, perspective camera,
+// space sky (precomputed equirect texture), threshold bloom, filmic-ish
+// tone mapping. Z-buffered triangle rasterization in world space; the 2D
+// pass composites screen-space overlays on top, like MotionRust.
+
+@derive(Copy)
+pub struct P3 {
+    x: f64 = 0.0
+    y: f64 = 0.0
+    z: f64 = 0.0
+}
+
+pub fn p3(x: f64, y: f64, z: f64) -> P3 { P3 { x: x, y: y, z: z } }
+
+pub fn p3add(a: P3, b: P3) -> P3 { P3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+
+pub fn p3sub(a: P3, b: P3) -> P3 { P3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+
+pub fn p3scale(a: P3, s: f64) -> P3 { P3 { x: a.x * s, y: a.y * s, z: a.z * s } }
+
+pub fn p3dot(a: P3, b: P3) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
+
+pub fn p3cross(a: P3, b: P3) -> P3 {
+    P3 { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x }
+}
+
+pub fn p3len(a: P3) -> f64 { (a.x * a.x + a.y * a.y + a.z * a.z).sqrt() }
+
+pub fn p3norm(a: P3) -> P3 {
+    let l = p3len(a)
+    if l < 0.0000001 { return P3 {} }
+    P3 { x: a.x / l, y: a.y / l, z: a.z / l }
+}
+
+pub fn rot_x(v: P3, deg: f64) -> P3 {
+    let r = deg * 0.017453292519943295
+    let c = r.cos()
+    let s = r.sin()
+    P3 { x: v.x, y: c * v.y - s * v.z, z: s * v.y + c * v.z }
+}
+
+pub fn rot_y(v: P3, deg: f64) -> P3 {
+    let r = deg * 0.017453292519943295
+    let c = r.cos()
+    let s = r.sin()
+    P3 { x: c * v.x + s * v.z, y: v.y, z: -s * v.x + c * v.z }
+}
+
+pub fn rot_z(v: P3, deg: f64) -> P3 {
+    let r = deg * 0.017453292519943295
+    let c = r.cos()
+    let s = r.sin()
+    P3 { x: c * v.x - s * v.y, y: s * v.x + c * v.y, z: v.z }
+}
+
+pub fn rot_euler(v: P3, rx: f64, ry: f64, rz: f64) -> P3 {
+    rot_z(rot_y(rot_x(v, rx), ry), rz)
+}
+
+pub struct Mat3Def {
+    pattern: str
+    c0: (f64, f64, f64)
+    c1: (f64, f64, f64)
+    c2: (f64, f64, f64)
+    spot: (f64, f64, f64)
+    atmo: (f64, f64, f64)
+    emis: (f64, f64, f64)
+    emis_strength: f64
+    atmo_strength: f64
+    rough: f64
+    spec: f64
+    seed: f64
+    scale: f64
+    bands: f64
+    turb: f64
+    opacity: f64
+    spot_lat: f64
+    spot_lon: f64
+    spot_radius: f64
+    double: bool
+}
+
+pub fn col3(c: (u8, u8, u8, f64)) -> (f64, f64, f64) {
+    (c.0.to_f64() / 255.0, c.1.to_f64() / 255.0, c.2.to_f64() / 255.0)
+}
+
+pub fn mix3f(a: (f64, f64, f64), b: (f64, f64, f64), t: f64) -> (f64, f64, f64) {
+    (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, a.2 + (b.2 - a.2) * t)
+}
+
+pub fn mul3f(a: (f64, f64, f64), s: f64) -> (f64, f64, f64) {
+    (a.0 * s, a.1 * s, a.2 * s)
+}
+
+pub fn add3f(a: (f64, f64, f64), b: (f64, f64, f64)) -> (f64, f64, f64) {
+    (a.0 + b.0, a.1 + b.1, a.2 + b.2)
+}
+
+pub fn lighter3(a: (f64, f64, f64), b: (f64, f64, f64)) -> (f64, f64, f64) {
+    (a.0.max(b.0), a.1.max(b.1), a.2.max(b.2))
+}
+
+pub fn mat_from_obj(o: Obj) -> Mat3Def {
+    let c0 = col3(o.m_color ?? (255u8, 255u8, 255u8, 1.0))
+    let c1 = col3(o.m_color2 ?? o.m_color ?? (255u8, 255u8, 255u8, 1.0))
+    let c2 = col3(o.m_color3 ?? (255u8, 255u8, 255u8, 1.0))
+    Mat3Def {
+        pattern: o.m_pattern.clone()
+        c0: c0
+        c1: c1
+        c2: c2
+        spot: col3(o.m_spot ?? o.m_color2 ?? (200u8, 120u8, 80u8, 1.0))
+        atmo: col3(o.m_atmo ?? (120u8, 180u8, 255u8, 1.0))
+        emis: col3(o.m_emissive ?? (0u8, 0u8, 0u8, 1.0))
+        emis_strength: o.m_emissive_strength
+        atmo_strength: o.m_atmo_strength
+        rough: o.m_rough
+        spec: o.m_spec
+        seed: o.m_seed
+        scale: if o.m_scale != 0.0 { o.m_scale } else { 1.0 }
+        bands: o.m_bands
+        turb: o.m_turb
+        opacity: o.m_opacity.clamp(0.0, 1.0)
+        spot_lat: o.m_spot_lat
+        spot_lon: o.m_spot_lon
+        spot_radius: o.m_spot_radius
+        double: o.m_double
+    }
+}
+
+/// Base albedo (plus alpha multiplier) for a surface point. `radial` is the
+/// ring's 0..1 radial coordinate (uv.x for ring primitives).
+pub fn material_base(m: Mat3Def, u: f64, v: f64, radial: f64) -> ((f64, f64, f64), f64) {
+    let pat = m.pattern.clone()
+    if pat == "sun" {
+        let n = noise2(u * 7.0 * m.scale + m.seed, v * 7.0 * m.scale - m.seed * 1.7) * 0.5 + 0.5
+        let base = mix3f(m.c1, m.c0, smooth01(n))
+        let hot = mix3f(base, m.c2, smooth01((n - 0.45) * 2.2))
+        return (hot, 1.0)
+    }
+    if pat == "earth" {
+        let n = noise2(u * 8.0 * m.scale + m.seed, v * 4.0 * m.scale)
+        let land_t = clamp01((n - 0.02) * 7.0)
+        let detail = noise2(u * 26.0 * m.scale - m.seed, v * 13.0 * m.scale) * 0.5 + 0.5
+        let land = mul3f(mix3f(m.c1, mul3f(m.c1, 0.65), detail), 0.85 + 0.3 * detail)
+        let ocean = mul3f(m.c0, 0.8 + 0.35 * noise2(u * 14.0 + m.seed * 2.0, v * 7.0))
+        let col = mix3f(ocean, land, smooth01(land_t))
+        let polar = clamp01((v.abs() - 0.42) * 6.0) * clamp01((0.5 - n.abs() * 0.6) * 3.0 + 0.25)
+        let ice_t = clamp01(((v - 0.9).abs() * 0.0 + (if v > 0.5 { (v - 0.88) * 8.0 } else { (0.12 - v) * 8.0 })).clamp(0.0, 1.0))
+        col = mix3f(col, m.c2, ice_t.max(polar * 0.35))
+        return (col, 1.0)
+    }
+    if pat == "mars" {
+        let n = noise2(u * 6.0 * m.scale + m.seed, v * 3.0 * m.scale) * 0.5 + 0.5
+        let d = noise2(u * 24.0 * m.scale, v * 12.0 * m.scale) * 0.5 + 0.5
+        let col = mix3f(m.c0, m.c1, smooth01(n))
+        col = mul3f(col, 0.78 + 0.4 * d)
+        let polar = clamp01(((v - 0.93).abs() * 0.0 + (if v > 0.5 { (v - 0.93) * 14.0 } else { (0.07 - v) * 14.0 })).clamp(0.0, 1.0))
+        col = mix3f(col, m.c2, polar * 0.8)
+        return (col, 1.0)
+    }
+    if pat == "bands" {
+        let wob = noise2(u * 4.0 + m.seed, v * 4.0 - m.seed)
+        let phase = v * m.bands + m.turb * wob * 0.6
+        let s = 0.5 + 0.5 * (phase * 6.283185307179586).sin()
+        let col = mix3f(m.c1, m.c0, smooth01(s))
+        let accent = s * s * s * s
+        col = mix3f(col, m.c2, accent * 0.35)
+        // storm spot (lat/lon in degrees, radius in degrees)
+        if m.spot_radius > 0.0 {
+            let su = ((m.spot_lon % 360.0) + 360.0) % 360.0 / 360.0
+            let sv = (m.spot_lat + 90.0) / 180.0
+            let du = (u - su).abs()
+            if du > 0.5 { du = 1.0 - du }
+            let dv = v - sv
+            let ddeg = ((du * 360.0) * (du * 360.0) + (dv * 180.0) * (dv * 180.0)).sqrt()
+            if ddeg < m.spot_radius {
+                let edge = 1.0 - ddeg / m.spot_radius.max(0.001)
+                col = mix3f(col, m.spot, smooth01(edge * 1.6).clamp(0.0, 1.0) * 0.9)
+            }
+        }
+        return (col, 1.0)
+    }
+    if pat == "rings" {
+        let t = radial.clamp(0.0, 1.0)
+        let stripes = 0.62 + 0.38 * (t * 44.0 + m.seed).sin()
+        let base = mix3f(m.c1, m.c0, t)
+        return (mul3f(base, stripes), (0.5 + 0.5 * (t * 30.0 + m.seed * 2.0).sin()).clamp(0.25, 1.0))
+    }
+    if pat == "rock" {
+        let n = noise2(u * 9.0 * m.scale + m.seed, v * 5.0 * m.scale - m.seed) * 0.5 + 0.5
+        let base = mix3f(m.c0, m.c1, smooth01(n))
+        let grey = (base.0 + base.1 + base.2) / 3.0
+        return (mix3f(base, (grey, grey, grey), 0.35), 1.0)
+    }
+    if pat == "noise" {
+        let n = noise2(u * 6.0 * m.scale + m.seed, v * 3.0 * m.scale) * 0.5 + 0.5
+        return (mix3f(m.c0, m.c1, smooth01(n)), 1.0)
+    }
+    (m.c0, 1.0)
+}
+
+pub struct Tri3 {
+    a: P3
+    b: P3
+    c: P3
+    na: P3
+    nb: P3
+    nc: P3
+    ua: f64
+    ub: f64
+    uc: f64
+    va: f64
+    vb: f64
+    vc: f64
+}
+
+pub fn tri3(a: P3, b: P3, c: P3, na: P3, nb: P3, nc: P3, ua: f64, ub: f64, uc: f64, va: f64, vb: f64, vc: f64) -> Tri3 {
+    Tri3 { a: a, b: b, c: c, na: na, nb: nb, nc: nc, ua: ua, ub: ub, uc: uc, va: va, vb: vb, vc: vc }
+}
+
+pub fn push_tri(move tris: Vec<Tri3>, t: Tri3) -> Vec<Tri3> {
+    tris.push(t.clone())
+    tris
+}
+
+pub fn clamp_seg(x: f64, lo: f64, hi: f64) -> u64 {
+    (x.round().clamp(lo, hi)).to_u64()
+}
+
+pub fn torus_pt(major: f64, tube: f64, phi: f64, th: f64) -> P3 {
+    let rr = major + tube * phi.cos()
+    P3 { x: rr * th.cos(), y: tube * phi.sin(), z: rr * th.sin() }
+}
+
+pub fn torus_nrm(major: f64, p: P3, th: f64) -> P3 {
+    let c = P3 { x: major * th.cos(), z: major * th.sin() }
+    p3norm(p3sub(p, c))
+}
+
+pub fn tessellate(o: Obj) -> Vec<Tri3> {
+    let tris: Vec<Tri3> = Vec.new()
+    let prim = o.m_prim.clone()
+    if o.m_verts.len() > 0u64 && o.m_faces.len() > 0u64 {
+        for f in o.m_faces.clone() {
+            let ia = f.0
+            let ib = f.1
+            let ic = f.2
+            if ia >= o.m_verts.len() || ib >= o.m_verts.len() || ic >= o.m_verts.len() { continue }
+            let pa = o.m_verts.get_cloned(ia) ?? (0.0, 0.0, 0.0)
+            let pb = o.m_verts.get_cloned(ib) ?? (0.0, 0.0, 0.0)
+            let pc = o.m_verts.get_cloned(ic) ?? (0.0, 0.0, 0.0)
+            let va = p3(pa.0, pa.1, pa.2)
+            let vb = p3(pb.0, pb.1, pb.2)
+            let vc = p3(pc.0, pc.1, pc.2)
+            let nt = p3norm(p3cross(p3sub(vb, va), p3sub(vc, va)))
+            tris = push_tri(move tris, tri3(va, vb, vc, nt, nt, nt, va.x, vb.x, vc.x, va.y, vb.y, vc.y))
+        }
+        return tris
+    }
+    if prim == "sphere" {
+        let r = if o.m_radius > 0.0 { o.m_radius } else { 1.0 }
+        let seg = clamp_seg(o.m_seg, 3.0, 160.0)
+        let rings = clamp_seg(o.m_rings, 2.0, 96.0)
+        // vertex grid (rings+1) x (seg+1) with seam duplicate
+        let grid_a: Vec<P3> = Vec.new()
+        let grid_u: Vec<f64> = Vec.new()
+        let grid_v: Vec<f64> = Vec.new()
+        for i in 0..(rings + 1u64) {
+            let phi = -1.5707963267948966 + 3.141592653589793 * i.to_f64() / rings.to_f64()
+            for j in 0..(seg + 1u64) {
+                let th = 6.283185307179586 * j.to_f64() / seg.to_f64()
+                let cp = phi.cos()
+                let p = P3 { x: r * cp * th.cos(), y: r * phi.sin(), z: r * cp * th.sin() }
+                grid_a.push(p)
+                grid_u.push(j.to_f64() / seg.to_f64())
+                grid_v.push(i.to_f64() / rings.to_f64())
+            }
+        }
+        let stride = seg + 1u64
+        for i in 0..rings {
+            for j in 0..seg {
+                let i00 = i * stride + j
+                let i10 = (i + 1u64) * stride + j
+                let p00 = grid_a.get_cloned(i00) ?? P3 {}
+                let p10 = grid_a.get_cloned(i10) ?? P3 {}
+                let p01 = grid_a.get_cloned(i00 + 1u64) ?? P3 {}
+                let p11 = grid_a.get_cloned(i10 + 1u64) ?? P3 {}
+                let n00 = p3norm(p00)
+                let n10 = p3norm(p10)
+                let n01 = p3norm(p01)
+                let n11 = p3norm(p11)
+                let u00 = grid_u.get_cloned(i00) ?? 0.0
+                let u10 = grid_u.get_cloned(i10) ?? 0.0
+                let u01 = grid_u.get_cloned(i00 + 1u64) ?? 0.0
+                let u11 = grid_u.get_cloned(i10 + 1u64) ?? 0.0
+                let v00 = grid_v.get_cloned(i00) ?? 0.0
+                let v10 = grid_v.get_cloned(i10) ?? 0.0
+                let v01 = grid_v.get_cloned(i00 + 1u64) ?? 0.0
+                let v11 = grid_v.get_cloned(i10 + 1u64) ?? 0.0
+                tris = push_tri(move tris, tri3(p00, p10, p11, n00, n10, n11, u00, u10, u11, v00, v10, v11))
+                tris = push_tri(move tris, tri3(p00, p11, p01, n00, n11, n01, u00, u11, u01, v00, v11, v01))
+            }
+        }
+        return tris
+    }
+    if prim == "ring" {
+        let inner = if o.m_inner > 0.0 { o.m_inner } else { o.m_radius * 0.7 }
+        let outer = if o.m_outer > 0.0 { o.m_outer } else { o.m_radius }
+        let seg = clamp_seg(o.m_seg, 8.0, 256.0)
+        let nrm = P3 { y: 1.0 }
+        for j in 0..seg {
+            let t0 = 6.283185307179586 * j.to_f64() / seg.to_f64()
+            let t1 = 6.283185307179586 * (j + 1u64).to_f64() / seg.to_f64()
+            let ia = P3 { x: inner * t0.cos(), z: inner * t0.sin() }
+            let oa = P3 { x: outer * t0.cos(), z: outer * t0.sin() }
+            let ib = P3 { x: inner * t1.cos(), z: inner * t1.sin() }
+            let ob = P3 { x: outer * t1.cos(), z: outer * t1.sin() }
+            let uu = j.to_f64() / seg.to_f64()
+            tris = push_tri(move tris, tri3(ia, ib, ob, nrm, nrm, nrm, 0.0, 0.0, 1.0, uu, uu + 1.0 / seg.to_f64(), uu + 1.0 / seg.to_f64()))
+            tris = push_tri(move tris, tri3(ia, ob, oa, nrm, nrm, nrm, 0.0, 1.0, 0.0, uu, uu + 1.0 / seg.to_f64(), uu))
+        }
+        return tris
+    }
+    if prim == "box" {
+        let hx = o.m_sx / 2.0
+        let hy = o.m_sy / 2.0
+        let hz = o.m_sz / 2.0
+        let faces = [
+            (P3 { x: 0.0, y: 0.0, z: 1.0 }, [P3 { x: -hx, y: -hy, z: hz }, P3 { x: hx, y: -hy, z: hz }, P3 { x: hx, y: hy, z: hz }, P3 { x: -hx, y: hy, z: hz }]),
+            (P3 { x: 0.0, y: 0.0, z: -1.0 }, [P3 { x: hx, y: -hy, z: -hz }, P3 { x: -hx, y: -hy, z: -hz }, P3 { x: -hx, y: hy, z: -hz }, P3 { x: hx, y: hy, z: -hz }]),
+            (P3 { x: 1.0 }, [P3 { x: hx, y: -hy, z: hz }, P3 { x: hx, y: -hy, z: -hz }, P3 { x: hx, y: hy, z: -hz }, P3 { x: hx, y: hy, z: hz }]),
+            (P3 { x: -1.0 }, [P3 { x: -hx, y: -hy, z: -hz }, P3 { x: -hx, y: -hy, z: hz }, P3 { x: -hx, y: hy, z: hz }, P3 { x: -hx, y: hy, z: -hz }]),
+            (P3 { y: 1.0 }, [P3 { x: -hx, y: hy, z: hz }, P3 { x: hx, y: hy, z: hz }, P3 { x: hx, y: hy, z: -hz }, P3 { x: -hx, y: hy, z: -hz }]),
+            (P3 { y: -1.0 }, [P3 { x: -hx, y: -hy, z: -hz }, P3 { x: hx, y: -hy, z: -hz }, P3 { x: hx, y: -hy, z: hz }, P3 { x: -hx, y: -hy, z: hz }]),
+        ]
+        for f in faces {
+            let (nrm, quad) = f
+            let q = quad
+            tris = push_tri(move tris, tri3(q[0u64], q[1u64], q[2u64], nrm, nrm, nrm, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0))
+            tris = push_tri(move tris, tri3(q[0u64], q[2u64], q[3u64], nrm, nrm, nrm, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0))
+        }
+        return tris
+    }
+    if prim == "plane" || prim == "disc" {
+        let r = if o.m_radius > 0.0 { o.m_radius } else { o.m_sx / 2.0 }
+        let seg = clamp_seg(o.m_seg, 3.0, 128.0)
+        let nrm = P3 { y: 1.0 }
+        if prim == "plane" {
+            let hx = o.m_sx / 2.0
+            let hz = o.m_sz / 2.0
+            let a = P3 { x: -hx, z: -hz }
+            let b = P3 { x: hx, z: -hz }
+            let c = P3 { x: hx, z: hz }
+            let d = P3 { x: -hx, z: hz }
+            tris = push_tri(move tris, tri3(a, b, c, nrm, nrm, nrm, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0))
+            tris = push_tri(move tris, tri3(a, c, d, nrm, nrm, nrm, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0))
+            return tris
+        }
+        let centre = P3 {}
+        for j in 0..seg {
+            let t0 = 6.283185307179586 * j.to_f64() / seg.to_f64()
+            let t1 = 6.283185307179586 * (j + 1u64).to_f64() / seg.to_f64()
+            let pa = P3 { x: r * t0.cos(), z: r * t0.sin() }
+            let pb = P3 { x: r * t1.cos(), z: r * t1.sin() }
+            tris = push_tri(move tris, tri3(centre, pb, pa, nrm, nrm, nrm, 0.5, 0.5 + 0.5 * t1.cos(), 0.5 + 0.5 * t0.cos(), 0.5, 0.5 + 0.5 * t1.sin(), 0.5 + 0.5 * t0.sin()))
+        }
+        return tris
+    }
+    if prim == "cylinder" || prim == "cone" {
+        let r = if o.m_radius > 0.0 { o.m_radius } else { 1.0 }
+        let hgt = o.m_sy
+        let seg = clamp_seg(o.m_seg, 3.0, 128.0)
+        let top_r = if prim == "cone" { 0.0 } else { r }
+        for j in 0..seg {
+            let t0 = 6.283185307179586 * j.to_f64() / seg.to_f64()
+            let t1 = 6.283185307179586 * (j + 1u64).to_f64() / seg.to_f64()
+            let b0 = P3 { x: r * t0.cos(), y: -hgt / 2.0, z: r * t0.sin() }
+            let b1 = P3 { x: r * t1.cos(), y: -hgt / 2.0, z: r * t1.sin() }
+            let t0p = P3 { x: top_r * t0.cos(), y: hgt / 2.0, z: top_r * t0.sin() }
+            let t1p = P3 { x: top_r * t1.cos(), y: hgt / 2.0, z: top_r * t1.sin() }
+            let n0 = P3 { x: t0.cos(), z: t0.sin() }
+            let n1 = P3 { x: t1.cos(), z: t1.sin() }
+            let u0 = j.to_f64() / seg.to_f64()
+            let u1 = (j + 1u64).to_f64() / seg.to_f64()
+            tris = push_tri(move tris, tri3(b0, b1, t1p, n0, n1, n1, u0, u1, u1, 0.0, 0.0, 1.0))
+            tris = push_tri(move tris, tri3(b0, t1p, t0p, n0, n1, n0, u0, u1, u0, 0.0, 1.0, 1.0))
+            let up = P3 { y: 1.0 }
+            let dn = P3 { y: -1.0 }
+            let ctr_t = P3 { y: hgt / 2.0 }
+            let ctr_b = P3 { y: -hgt / 2.0 }
+            if top_r > 0.0 {
+                tris = push_tri(move tris, tri3(ctr_t, t0p, t1p, up, up, up, 0.5, u0, u1, 0.5, u0, u1))
+            }
+            tris = push_tri(move tris, tri3(ctr_b, b1, b0, dn, dn, dn, 0.5, u1, u0, 0.5, u1, u0))
+        }
+        return tris
+    }
+    if prim == "torus" {
+        let major = if o.m_outer > 0.0 { (o.m_inner + o.m_outer) / 2.0 } else { o.m_radius }
+        let tube = if o.m_outer > 0.0 { (o.m_outer - o.m_inner) / 2.0 } else if o.m_inner > 0.0 { o.m_inner } else { o.m_radius * 0.3 }
+        let seg = clamp_seg(o.m_seg, 6.0, 128.0)
+        let rings = clamp_seg(o.m_rings, 4.0, 64.0)
+        for i in 0..rings {
+            let phi0 = 6.283185307179586 * i.to_f64() / rings.to_f64()
+            let phi1 = 6.283185307179586 * (i + 1u64).to_f64() / rings.to_f64()
+            for j in 0..seg {
+                let th0 = 6.283185307179586 * j.to_f64() / seg.to_f64()
+                let th1 = 6.283185307179586 * (j + 1u64).to_f64() / seg.to_f64()
+                let p00 = torus_pt(major, tube, phi0, th0)
+                let p10 = torus_pt(major, tube, phi1, th0)
+                let p01 = torus_pt(major, tube, phi0, th1)
+                let p11 = torus_pt(major, tube, phi1, th1)
+                let u0 = j.to_f64() / seg.to_f64()
+                let u1 = (j + 1u64).to_f64() / seg.to_f64()
+                let v0 = i.to_f64() / rings.to_f64()
+                let v1 = (i + 1u64).to_f64() / rings.to_f64()
+                tris = push_tri(move tris, tri3(p00, p10, p11, torus_nrm(major, p00, th0), torus_nrm(major, p10, th0), torus_nrm(major, p11, th1), u0, u0, u1, v0, v1, v1))
+                tris = push_tri(move tris, tri3(p00, p11, p01, torus_nrm(major, p00, th0), torus_nrm(major, p11, th1), torus_nrm(major, p01, th1), u0, u1, u1, v0, v1, v0))
+            }
+        }
+        return tris
+    }
+    tris
+}
+
+pub struct St3 {
+    px: f64
+    py: f64
+    pz: f64
+    rx: f64
+    ry: f64
+    rz: f64
+    sx: f64
+    sy: f64
+    sz: f64
+}
+
+pub fn eval_st3(o: Obj, t: f64, fps: f64, dur: f64) -> St3 {
+    let st = St3 { px: o.pos.0, py: o.pos.1, pz: o.pos_z, rx: o.rot_x, ry: o.rot_y, rz: o.rotation, sx: o.scale.0, sy: o.scale.1, sz: o.scale_z }
+    for a in o.anims.clone() {
+        let prop = a.property.clone()
+        let is3 = prop == "position.x" || prop == "position.y" || prop == "position.z" || prop == "rotation.x" || prop == "rotation.y" || prop == "rotation.z" || prop == "scale.x" || prop == "scale.y" || prop == "scale.z" || prop == "position" || prop == "rotation" || prop == "scale"
+        if !is3 { continue }
+        let cur = if prop == "position.x" { st.px } else if prop == "position.y" { st.py } else if prop == "position.z" { st.pz } else if prop == "rotation.x" { st.rx } else if prop == "rotation.y" { st.ry } else if prop == "scale.x" || prop == "scale" { st.sx } else if prop == "scale.y" { st.sy } else if prop == "scale.z" { st.sz } else { st.rz }
+        let (frac, _started, iter) = anim_progress(a, t)
+        let v = if a.has_expression {
+            eval_expr(a.expression.clone(), base_env(t, dur, fps, cur, iter))
+        } else if a.keyframes.len() > 0u64 {
+            let local = (t - a.start - a.delay).max(0.0)
+            kf_eval_num(a.keyframes.clone(), local, cur)
+        } else {
+            let from_v = if a.has_from { val_as_num(a.from.clone(), cur) } else { cur }
+            let to_v = val_as_num(a.to.clone(), from_v)
+            lerp_num(from_v, to_v, ease(a.easing.clone(), frac))
+        }
+        if prop == "position.x" { st.px = v }
+        if prop == "position.y" { st.py = v }
+        if prop == "position.z" { st.pz = v }
+        if prop == "rotation.x" { st.rx = v }
+        if prop == "rotation.y" { st.ry = v }
+        if prop == "rotation" || prop == "rotation.z" { st.rz = v }
+        if prop == "scale.x" || prop == "scale" { st.sx = v }
+        if prop == "scale.y" { st.sy = v }
+        if prop == "scale.z" { st.sz = v }
+        if prop == "position" { st.px = v }
+    }
+    st
+}
+
+pub struct Mat34 {
+    bx: P3
+    by: P3
+    bz: P3
+    o: P3
+}
+
+pub fn mat34_identity() -> Mat34 {
+    Mat34 { bx: P3 { x: 1.0 }, by: P3 { y: 1.0 }, bz: P3 { z: 1.0 }, o: P3 {} }
+}
+
+pub fn mat34_from_st(st: St3) -> Mat34 {
+    let ex = rot_euler(P3 { x: st.sx }, st.rx, st.ry, st.rz)
+    let ey = rot_euler(P3 { y: st.sy }, st.rx, st.ry, st.rz)
+    let ez = rot_euler(P3 { z: st.sz }, st.rx, st.ry, st.rz)
+    Mat34 { bx: ex, by: ey, bz: ez, o: P3 { x: st.px, y: st.py, z: st.pz } }
+}
+
+pub fn mat34_apply(m: Mat34, v: P3) -> P3 {
+    P3 {
+        x: m.o.x + m.bx.x * v.x + m.by.x * v.y + m.bz.x * v.z
+        y: m.o.y + m.bx.y * v.x + m.by.y * v.y + m.bz.y * v.z
+        z: m.o.z + m.bx.z * v.x + m.by.z * v.y + m.bz.z * v.z
+    }
+}
+
+pub fn mat34_apply_dir(m: Mat34, v: P3) -> P3 {
+    P3 {
+        x: m.bx.x * v.x + m.by.x * v.y + m.bz.x * v.z
+        y: m.bx.y * v.x + m.by.y * v.y + m.bz.y * v.z
+        z: m.bx.z * v.x + m.by.z * v.y + m.bz.z * v.z
+    }
+}
+
+pub fn mat34_mul(outer: Mat34, inner: Mat34) -> Mat34 {
+    Mat34 {
+        bx: mat34_apply_dir(outer, inner.bx)
+        by: mat34_apply_dir(outer, inner.by)
+        bz: mat34_apply_dir(outer, inner.bz)
+        o: mat34_apply(outer, inner.o)
+    }
+}
+
+pub fn xform_tri(t: Tri3, m: Mat34) -> Tri3 {
+    tri3(
+        mat34_apply(m, t.a), mat34_apply(m, t.b), mat34_apply(m, t.c),
+        p3norm(mat34_apply_dir(m, t.na)), p3norm(mat34_apply_dir(m, t.nb)), p3norm(mat34_apply_dir(m, t.nc)),
+        t.ua, t.ub, t.uc, t.va, t.vb, t.vc,
+    )
+}
+
+pub struct Light3 {
+    kind: str
+    col: (f64, f64, f64)
+    intensity: f64
+    pos: P3
+    dir: P3
+    range: f64
+}
+
+pub struct Cam3 {
+    pos: P3
+    tgt: P3
+    fov: f64
+    near: f64
+    far: f64
+    w: u64
+    h: u64
+    tanf: f64
+    aspect: f64
+    right: P3
+    up: P3
+    fwd: P3
+}
+
+pub fn eval_cam3(cam: Camera, cw: f64, ch: f64, t: f64, fps: f64, dur: f64) -> Cam3 {
+    let px = cam.cpos_x
+    let py = cam.cpos_y
+    let pz = cam.cpos_z
+    let tx = cam.ctgt_x
+    let ty = cam.ctgt_y
+    let tz = cam.ctgt_z
+    let fov = cam.fov
+    for a in cam.animate.clone() {
+        let prop = a.property.clone()
+        let cur = if prop == "camera.position.x" { px } else if prop == "camera.position.y" { py } else if prop == "camera.position.z" { pz } else if prop == "camera.target.x" { tx } else if prop == "camera.target.y" { ty } else if prop == "camera.target.z" { tz } else if prop == "camera.fov" { fov } else { 0.0 }
+        let (frac, _s, iter) = anim_progress(a, t)
+        let v = if a.has_expression {
+            eval_expr(a.expression.clone(), base_env(t, dur, fps, cur, iter))
+        } else if a.keyframes.len() > 0u64 {
+            let local = (t - a.start - a.delay).max(0.0)
+            kf_eval_num(a.keyframes.clone(), local, cur)
+        } else {
+            let from_v = if a.has_from { val_as_num(a.from.clone(), cur) } else { cur }
+            let to_v = val_as_num(a.to.clone(), from_v)
+            lerp_num(from_v, to_v, ease(a.easing.clone(), frac))
+        }
+        if prop == "camera.position.x" { px = v }
+        if prop == "camera.position.y" { py = v }
+        if prop == "camera.position.z" { pz = v }
+        if prop == "camera.target.x" { tx = v }
+        if prop == "camera.target.y" { ty = v }
+        if prop == "camera.target.z" { tz = v }
+        if prop == "camera.fov" { fov = v }
+    }
+    let pos = P3 { x: px, y: py, z: pz }
+    let tgt = P3 { x: tx, y: ty, z: tz }
+    let fwd = p3norm(p3sub(tgt, pos))
+    let right = p3cross(fwd, P3 { y: 1.0 })
+    if p3len(right) < 0.0001 { right = p3cross(fwd, P3 { x: 1.0 }) }
+    right = p3norm(right)
+    let up = p3cross(right, fwd)
+    let w = cw.round().max(1.0).to_u64()
+    let h = ch.round().max(1.0).to_u64()
+    Cam3 {
+        pos: pos
+        tgt: tgt
+        fov: fov.clamp(1.0, 179.0)
+        near: cam.near_v.max(0.01)
+        far: cam.far_v.max(1.0)
+        w: w
+        h: h
+        tanf: (fov.clamp(1.0, 179.0) * 0.5 * 0.017453292519943295).tan()
+        aspect: cw / ch.max(1.0)
+        right: right
+        up: up
+        fwd: fwd
+    }
+}
+
+pub fn collect_scene3(objs: Vec<Obj>, parent: Mat34, t: f64, fps: f64, dur: f64, meshes: Vec<(Vec<Tri3>, Mat3Def)>, lights: Vec<Light3>) -> (Vec<(Vec<Tri3>, Mat3Def)>, Vec<Light3>) {
+    let meshes2 = meshes.clone()
+    let lights2 = lights.clone()
+    for o in objs.clone() {
+        if !o.visible { continue }
+        let local = mat34_mul(parent, mat34_from_st(eval_st3(o, t, fps, dur)))
+        if o.otype == "light" {
+            let st = eval_st3(o, t, fps, dur)
+            lights2.push(Light3 {
+                kind: o.light_kind.clone()
+                col: col3(o.light_color ?? (255u8, 255u8, 255u8, 1.0))
+                intensity: o.light_intensity
+                pos: mat34_apply(parent.clone(), P3 { x: st.px, y: st.py, z: st.pz })
+                dir: P3 { x: o.ld_x, y: o.ld_y, z: o.ld_z }
+                range: o.light_range
+            })
+            continue
+        }
+        if o.otype == "mesh" {
+            let local_tris = tessellate(o)
+            let world_tris: Vec<Tri3> = Vec.new()
+            for tri in local_tris.clone() {
+                world_tris.push(xform_tri(tri, local))
+            }
+            meshes2.push((world_tris, mat_from_obj(o)))
+        }
+        if o.children.len() > 0u64 {
+            let (m2, l2) = collect_scene3(o.children.clone(), local.clone(), t, fps, dur, meshes2.clone(), lights2.clone())
+            meshes2 = m2
+            lights2 = l2
+        }
+    }
+    (meshes2, lights2)
+}
+
+pub fn shade_pixel(m: Mat3Def, base: (f64, f64, f64), amul: f64, n: P3, wp: P3, cam: Cam3, lights: Vec<Light3>) -> (f64, f64, f64, f64) {
+    let acc: (f64, f64, f64) = (0.0, 0.0, 0.0)
+    let spec: (f64, f64, f64) = (0.0, 0.0, 0.0)
+    let view = p3norm(p3sub(cam.pos, wp))
+    for l in lights.clone() {
+        if l.kind == "ambient" {
+            acc = add3f(acc, mul3f(l.col, l.intensity))
+            continue
+        }
+        let ld = P3 {}
+        let att = 1.0
+        if l.kind == "directional" {
+            ld = p3norm(P3 { x: -l.dir.x, y: -l.dir.y, z: -l.dir.z })
+        } else {
+            let lv = p3sub(l.pos, wp)
+            let dist = p3len(lv).max(0.001)
+            ld = p3scale(lv, 1.0 / dist)
+            if l.range > 0.0 { att = (1.0 - dist / l.range).clamp(0.0, 1.0) }
+        }
+        let diff = p3dot(n, ld).max(0.0)
+        acc = add3f(acc, mul3f(l.col, l.intensity * diff * att))
+        if m.spec > 0.0 && diff > 0.0 {
+            let hv = p3norm(p3add(ld, view))
+            let sp = p3dot(n, hv).max(0.0).pow(24.0 + (1.0 - m.rough) * 80.0) * m.spec * l.intensity * att
+            spec = add3f(spec, mul3f(l.col, sp))
+        }
+    }
+    let ndv = p3dot(n, view).abs().clamp(0.0, 1.0)
+    let fres = (1.0 - ndv).pow(2.2) * m.atmo_strength
+    let col = mul3f(base, 1.0)
+    col = (col.0 * acc.0 + spec.0, col.1 * acc.1 + spec.1, col.2 * acc.2 + spec.2)
+    col = add3f(col, mul3f(m.emis, m.emis_strength))
+    col = add3f(col, mul3f(m.atmo, fres * 0.85))
+    (col.0, col.1, col.2, m.opacity * amul)
+}
+
+pub fn tonemap(c: f64, exposure: f64) -> f64 {
+    let x = c.max(0.0) * exposure
+    let v = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.94)
+    v.clamp(0.0, 1.0)
+}
+
+pub fn rasterize_mesh(mut f: Frame, mut depth: Vec<f64>, tris: Vec<Tri3>, m: Mat3Def, cam: Cam3, lights: Vec<Light3>, exposure: f64) {
+    let w = f.w.to_f64()
+    let h = f.h.to_f64()
+    for tri in tris.clone() {
+        // face cull (centroid normal vs view), unless double-sided
+        if !m.double {
+            let cen = P3 { x: (tri.a.x + tri.b.x + tri.c.x) / 3.0, y: (tri.a.y + tri.b.y + tri.c.y) / 3.0, z: (tri.a.z + tri.b.z + tri.c.z) / 3.0 }
+            let fnrm = p3norm(p3add(p3add(tri.na, tri.nb), tri.nc))
+            if p3dot(fnrm, p3sub(cam.pos, cen)) < 0.0 { continue }
+        }
+        let v0 = tri.a
+        let v1 = tri.b
+        let v2 = tri.c
+        let rel0 = p3sub(v0, cam.pos)
+        let rel1 = p3sub(v1, cam.pos)
+        let rel2 = p3sub(v2, cam.pos)
+        let cz0 = p3dot(rel0, cam.fwd)
+        let cz1 = p3dot(rel1, cam.fwd)
+        let cz2 = p3dot(rel2, cam.fwd)
+        if cz0 < cam.near || cz1 < cam.near || cz2 < cam.near { continue }
+        let sx0 = (0.5 + 0.5 * (p3dot(rel0, cam.right) / (cz0 * cam.tanf * cam.aspect))) * (w - 1.0)
+        let sy0 = (1.0 - (0.5 + 0.5 * (p3dot(rel0, cam.up) / (cz0 * cam.tanf)))) * (h - 1.0)
+        let sx1 = (0.5 + 0.5 * (p3dot(rel1, cam.right) / (cz1 * cam.tanf * cam.aspect))) * (w - 1.0)
+        let sy1 = (1.0 - (0.5 + 0.5 * (p3dot(rel1, cam.up) / (cz1 * cam.tanf)))) * (h - 1.0)
+        let sx2 = (0.5 + 0.5 * (p3dot(rel2, cam.right) / (cz2 * cam.tanf * cam.aspect))) * (w - 1.0)
+        let sy2 = (1.0 - (0.5 + 0.5 * (p3dot(rel2, cam.up) / (cz2 * cam.tanf)))) * (h - 1.0)
+        let iz0 = 1.0 / cz0
+        let iz1 = 1.0 / cz1
+        let iz2 = 1.0 / cz2
+        let denom = (sy1 - sy2) * (sx0 - sx2) + (sx2 - sx1) * (sy0 - sy2)
+        if denom.abs() < 0.0000001 { continue }
+        let minx = sx0.min(sx1).min(sx2).floor().max(0.0)
+        let maxx = sx0.max(sx1).max(sx2).ceil().min(w - 1.0)
+        let miny = sy0.min(sy1).min(sy2).floor().max(0.0)
+        let maxy = sy0.max(sy1).max(sy2).ceil().min(h - 1.0)
+        let py = miny.to_i64()
+        let py_end = maxy.to_i64()
+        for _row in 0..(imax(py_end - py + 1i64, 0i64).to_u64()) {
+            if py > py_end { break }
+            let fy = py.to_f64() + 0.5
+            let px = minx.to_i64()
+            let px_end = maxx.to_i64()
+            for _col in 0..(imax(px_end - px + 1i64, 0i64).to_u64()) {
+                if px > px_end { break }
+                let fx = px.to_f64() + 0.5
+                let w0 = ((sy1 - sy2) * (fx - sx2) + (sx2 - sx1) * (fy - sy2)) / denom
+                let w1 = ((sy2 - sy0) * (fx - sx2) + (sx0 - sx2) * (fy - sy2)) / denom
+                let w2 = 1.0 - w0 - w1
+                if w0 >= -0.001 && w1 >= -0.001 && w2 >= -0.001 {
+                    let iz = w0 * iz0 + w1 * iz1 + w2 * iz2
+                    if iz > 1.0 / cam.far {
+                        let idx = (py.to_u64() * f.w + px.to_u64())
+                        if iz > depth[idx] {
+                            let inv = 1.0 / iz.max(0.0000001)
+                            let uu = (w0 * tri.ua * iz0 + w1 * tri.ub * iz1 + w2 * tri.uc * iz2) * inv
+                            let vv = (w0 * tri.va * iz0 + w1 * tri.vb * iz1 + w2 * tri.vc * iz2) * inv
+                            let wp = P3 {
+                                x: (w0 * v0.x * iz0 + w1 * v1.x * iz1 + w2 * v2.x * iz2) * inv
+                                y: (w0 * v0.y * iz0 + w1 * v1.y * iz1 + w2 * v2.y * iz2) * inv
+                                z: (w0 * v0.z * iz0 + w1 * v1.z * iz1 + w2 * v2.z * iz2) * inv
+                            }
+                            let nn = p3norm(P3 {
+                                x: (w0 * tri.na.x * iz0 + w1 * tri.nb.x * iz1 + w2 * tri.nc.x * iz2) * inv
+                                y: (w0 * tri.na.y * iz0 + w1 * tri.nb.y * iz1 + w2 * tri.nc.y * iz2) * inv
+                                z: (w0 * tri.na.z * iz0 + w1 * tri.nb.z * iz1 + w2 * tri.nc.z * iz2) * inv
+                            })
+                            let (base, amul) = material_base(m.clone(), uu, vv, uu)
+                            let rgba = shade_pixel(m.clone(), base, amul, nn, wp, cam.clone(), lights.clone())
+                            let a = rgba.3.clamp(0.0, 1.0)
+                            if a > 0.001 {
+                                let r = (tonemap(rgba.0, exposure) * 255.0).round().to_u8()
+                                let g = (tonemap(rgba.1, exposure) * 255.0).round().to_u8()
+                                let b = (tonemap(rgba.2, exposure) * 255.0).round().to_u8()
+                                if a >= 0.999 {
+                                    let o3 = idx * 4u64
+                                    f.px[o3] = r
+                                    f.px[o3 + 1u64] = g
+                                    f.px[o3 + 2u64] = b
+                                    f.px[o3 + 3u64] = 255u8
+                                } else {
+                                    put_px(mut f, px, py, (r, g, b, a), "normal")
+                                }
+                                if a > 0.85 {
+                                    depth[idx] = iz
+                                }
+                            }
+                        }
+                    }
+                }
+                px = px + 1i64
+            }
+            py = py + 1i64
+        }
+    }
+}
+
+pub fn build_sky_texture(cam_p: Camera) -> Vec<u8> {
+    let tw = 512u64
+    let th = 256u64
+    let tex: Vec<u8> = Vec.new()
+    let seed = cam_p.sky_seed
+    let neb = cam_p.sky_nebula
+    let dens = cam_p.sky_density.clamp(0.0, 2.0)
+    for y in 0..th {
+        let lat = 1.5707963267948966 - 3.141592653589793 * y.to_f64() / th.to_f64()
+        for x in 0..tw {
+            let lon = 6.283185307179586 * x.to_f64() / tw.to_f64()
+            let dx = lat.cos() * lon.cos()
+            let dy = lat.sin()
+            let dz = lat.cos() * lon.sin()
+            let col: (f64, f64, f64) = (1.0, 2.0, 10.0)
+            let grad = (dy * 0.5 + 0.5)
+            col = (col.0 + grad * 1.5, col.1 + grad * 2.5, col.2 + grad * 6.0)
+            if neb > 0.0 {
+                let n = noise2(dx * 2.6 + seed * 0.13, dy * 2.6 + dz * 1.9) * 0.5 + 0.5
+                let n2v = noise2(dx * 5.0 - seed * 0.07, dz * 4.0 + dy * 3.0) * 0.5 + 0.5
+                let tint = (10.0 + 22.0 * n2v, 14.0 + 16.0 * n, 34.0 + 34.0 * n)
+                let f = (n * neb).clamp(0.0, 1.0) * 0.38
+                col = (col.0 + (tint.0 - col.0) * f, col.1 + (tint.1 - col.1) * f, col.2 + (tint.2 - col.2) * f)
+            }
+            let cx = (dx * 320.0).floor()
+            let cy = (dy * 320.0).floor()
+            let cz = (dz * 320.0).floor()
+            let hh = hash2(cx * 0.371 + cz * 0.913 + seed, cy * 0.719 - seed * 0.31)
+            let thresh = 0.9982 - dens * 0.002
+            if hh > thresh {
+                let b = 50.0 + (hh - thresh) * 2600.0
+                let bb = b.min(190.0)
+                col = (col.0 + bb * 0.9, col.1 + bb * 0.95, col.2 + bb)
+            }
+            tex.push(col.0.clamp(0.0, 255.0).round().to_u8())
+            tex.push(col.1.clamp(0.0, 255.0).round().to_u8())
+            tex.push(col.2.clamp(0.0, 255.0).round().to_u8())
+            tex.push(255u8)
+        }
+    }
+    tex
+}
+
+pub fn paint_sky(mut f: Frame, tex: Vec<u8>, cam: Cam3) {
+    let tw = 512u64
+    let th = 256u64
+    for y in 0..f.h {
+        let ndc_y = 1.0 - 2.0 * (y.to_f64() + 0.5) / f.h.to_f64()
+        for x in 0..f.w {
+            let ndc_x = 2.0 * (x.to_f64() + 0.5) / f.w.to_f64() - 1.0
+            let dir = p3norm(P3 {
+                x: cam.fwd.x + cam.tanf * cam.aspect * ndc_x * cam.right.x + cam.tanf * ndc_y * cam.up.x
+                y: cam.fwd.y + cam.tanf * cam.aspect * ndc_x * cam.right.y + cam.tanf * ndc_y * cam.up.y
+                z: cam.fwd.z + cam.tanf * cam.aspect * ndc_x * cam.right.z + cam.tanf * ndc_y * cam.up.z
+            })
+            let uu = dir.z.atan2(dir.x) / 6.283185307179586 + 0.5
+            uu = uu - uu.floor()
+            let vv = (dir.y.clamp(-1.0, 1.0).acos() / 3.141592653589793).clamp(0.0, 0.999)
+            let tx = umin((uu * tw.to_f64()).to_u64(), tw - 1u64)
+            let ty = umin((vv * th.to_f64()).to_u64(), th - 1u64)
+            let idx = ((ty * tw + tx) * 4u64)
+            let o3 = (y * f.w + x) * 4u64
+            f.px[o3] = tex[idx]
+            f.px[o3 + 1u64] = tex[idx + 1u64]
+            f.px[o3 + 2u64] = tex[idx + 2u64]
+            f.px[o3 + 3u64] = 255u8
+        }
+    }
+}
+
+pub fn apply_bloom(mut f: Frame, cam_p: Camera) {
+    let strength = cam_p.bloom_v
+    if strength <= 0.0 { return }
+    let thresh = cam_p.bloom_thresh.clamp(0.0, 0.99)
+    let dw = umax(f.w / 2u64, 1u64)
+    let dh = umax(f.h / 2u64, 1u64)
+    let small_px: Vec<u8> = Vec.new()
+    for y in 0..dh {
+        for x in 0..dw {
+            let acc: (f64, f64, f64) = (0.0, 0.0, 0.0)
+            for dy in 0..2u64 {
+                for dx in 0..2u64 {
+                    let sx = umin(x * 2u64 + dx, f.w - 1u64)
+                    let sy = umin(y * 2u64 + dy, f.h - 1u64)
+                    let idx = (sy * f.w + sx) * 4u64
+                    let r = f.px[idx].to_f64() / 255.0
+                    let g = f.px[idx + 1u64].to_f64() / 255.0
+                    let b = f.px[idx + 2u64].to_f64() / 255.0
+                    let lum = r.max(g.max(b))
+                    if lum > thresh {
+                        let wgt = (lum - thresh) / (1.0 - thresh).max(0.001)
+                        acc = (acc.0 + r * wgt, acc.1 + g * wgt, acc.2 + b * wgt)
+                    }
+                }
+            }
+            small_px.push((acc.0 * 63.75).clamp(0.0, 255.0).round().to_u8())
+            small_px.push((acc.1 * 63.75).clamp(0.0, 255.0).round().to_u8())
+            small_px.push((acc.2 * 63.75).clamp(0.0, 255.0).round().to_u8())
+            small_px.push(255u8)
+        }
+    }
+    let small = Frame { w: dw, h: dh, px: small_px }
+    box_blur(mut small, (cam_p.bloom_radius / 2.0).max(1.0))
+    box_blur(mut small, (cam_p.bloom_radius / 4.0).max(1.0))
+    for y in 0..f.h {
+        let sy = umin(y / 2u64, dh - 1u64)
+        for x in 0..f.w {
+            let sx = umin(x / 2u64, dw - 1u64)
+            let sidx = (sy * dw + sx) * 4u64
+            let idx = (y * f.w + x) * 4u64
+            f.px[idx] = (f.px[idx].to_f64() + small.px[sidx].to_f64() * strength).clamp(0.0, 255.0).round().to_u8()
+            f.px[idx + 1u64] = (f.px[idx + 1u64].to_f64() + small.px[sidx + 1u64].to_f64() * strength).clamp(0.0, 255.0).round().to_u8()
+            f.px[idx + 2u64] = (f.px[idx + 2u64].to_f64() + small.px[sidx + 2u64].to_f64() * strength).clamp(0.0, 255.0).round().to_u8()
+        }
+    }
+}
+
+pub fn render3d_scene(mut f: Frame, comp: Composition, t: f64, fps: f64, dur: f64, cw: f64, ch: f64) {
+    let cam_p = comp.camera ?? Camera.bare()
+    if cam_p.projection != "perspective" { return }
+    let cam = eval_cam3(cam_p.clone(), cw, ch, t, fps, dur)
+    if cam_p.sky != "none" {
+        let tex = build_sky_texture(cam_p.clone())
+        paint_sky(mut f, tex, cam.clone())
+    }
+    let meshes: Vec<(Vec<Tri3>, Mat3Def)> = Vec.new()
+    let lights: Vec<Light3> = Vec.new()
+    for layer in comp.layers.clone() {
+        if !layer.visible { continue }
+        let (m2, l2) = collect_scene3(layer.objects.clone(), mat34_identity(), t, fps, dur, meshes.clone(), lights.clone())
+        meshes = m2
+        lights = l2
+    }
+    let depth: Vec<f64> = Vec.filled(f.w * f.h, 0.0)
+    for (tris, mat) in meshes.clone() {
+        rasterize_mesh(mut f, mut depth, tris, mat, cam, lights, cam_p.exposure_v)
+    }
+    apply_bloom(mut f, cam_p.clone())
+}
+
+test "sphere tessellation has faces and outward normals" {
+    let o = Obj.bare()
+    o.otype = "mesh"
+    o.m_prim = "sphere"
+    o.m_radius = 10.0
+    o.m_seg = 16.0
+    o.m_rings = 8.0
+    let tris = tessellate(o.clone())
+    assert tris.len() == 256u64
+    let t0 = tris.get_cloned(0u64) ?? tri3(P3 {}, P3 {}, P3 {}, P3 {}, P3 {}, P3 {}, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    assert p3len(t0.na) > 0.5
+}
+
+test "material patterns return sane colours" {
+    let o = Obj.bare()
+    o.m_pattern = "bands"
+    o.m_color = .Some((240u8, 205u8, 138u8, 1.0))
+    o.m_color2 = .Some((197u8, 138u8, 66u8, 1.0))
+    o.m_color3 = .Some((255u8, 242u8, 207u8, 1.0))
+    o.m_bands = 6.0
+    let m = mat_from_obj(o.clone())
+    let (c1, a1) = material_base(m.clone(), 0.3, 0.25, 0.0)
+    let (c2, _a2) = material_base(m.clone(), 0.3, 0.6, 0.0)
+    assert a1 == 1.0
+    assert c1.0 >= 0.0 && c1.0 <= 1.0 && c2.1 >= 0.0 && c2.1 <= 1.0
+    assert (c1.0 - c2.0).abs() > 0.01 || (c1.1 - c2.1).abs() > 0.01
+}

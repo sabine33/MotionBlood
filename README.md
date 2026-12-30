@@ -78,6 +78,13 @@ Supported:
 - Easings: linear, ease-in/out/in-out (+cubic), smoothstep, cubic-bezier,
   step, spring, hermite/catmull-rom (smoothstep approximation).
 - 2D camera: zoom/target/position/rotation + `camera.animate`.
+- Native 3D (subset): `projection: perspective` camera (animated
+  position/target/fov), `mesh` primitives (sphere/ring/box/plane/disc/
+  cylinder/cone/torus/inline), procedural materials (sun/earth/mars/bands
+  with storm spot/noise/rock/rings + atmosphere rim + emissive), point/
+  directional/ambient lights, space/stars sky, threshold bloom, filmic
+  tone mapping. Z-buffered, behind the 2D pass. The upstream
+  `3d-solar-system` film renders with this pass.
 - Effects: gaussian blur (separable prefix-sum box), vignette, grain,
   pixelate, exposure, contrast, hue/saturation, chromatic aberration,
   wave distortion, glow; per-object drop/soft shadow + glow.
@@ -85,8 +92,9 @@ Supported:
 
 Not in v1 (diagnosed, not silently wrong):
 
-- Native 3D (`mesh`, `light`, `projection: perspective`) — objects skipped,
-  warning `MB114`; the 2D pass still renders.
+- SSAA supersampling (rendered at 1×), video/audio clips, and exact
+  upstream procedural-texture parity (materials are close procedural
+  approximations, not bit-identical).
 - Characters/rigs, lip-sync, Rapier physics, `audio_react`, audio mixing —
   warning `MB201`.
 - `preview`, `catalog`, `add`, `--batch` — `MB301`.
@@ -131,6 +139,7 @@ Measured on a 2-core VM, 640×360 @ 30 fps (120 frames):
 | `model.blood` | MotionScript → typed IR + strict validation |
 | `expr.blood` | easings, expression interpreter, animation evaluation |
 | `render.blood` | scanline rasterizer, shapes/text/image/SVG, effects, timelines |
+| `three.blood` | native 3D pass: tessellation, materials, lights, z-buffer, sky, bloom |
 | `font.blood` | embedded 8×8 bitmap font (public domain) |
 | `main.blood` | CLI (`check/info/assets/frame/render/snapshot/lint/doctor/docs`) |
 

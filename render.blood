@@ -971,10 +971,11 @@ pub fn pivot_frac(pivot: str, anchor: str, w: f64, h: f64) -> (f64, f64) {
 pub fn local_mat(o: Obj, st: OState) -> Mat {
     let (ax, ay) = anchor_offset(o.anchor.clone(), st.size.0, st.size.1)
     let (px, py) = pivot_frac(o.pivot.clone(), o.anchor.clone(), st.size.0, st.size.1)
-    // world = T(pos + (P-A)) * R * S_pivot * T(-P)
-    let m1 = mat_translate(st.pos.0 + (px - ax), st.pos.1 + (py - ay))
-    let m2 = mat_rotate(st.rotation)
-    let m3 = mat_translate(px, py)
+    // world = T(pos - A) * T(P) * R * S * T(-P)  (scale/rotate about pivot P,
+    // anchor A lands on position; P defaults to A)
+    let m1 = mat_translate(st.pos.0 - ax, st.pos.1 - ay)
+    let m2 = mat_translate(px, py)
+    let m3 = mat_rotate(st.rotation)
     let m4 = mat_scale(st.scale.0, st.scale.1)
     let m5 = mat_translate(-px, -py)
     mat_mul(m1, mat_mul(m2, mat_mul(m3, mat_mul(m4, m5))))
@@ -2095,9 +2096,20 @@ pub fn render_comp_frame(p: Project, comp: Composition, t: f64, ctx: ImgCtx, lay
     let h = ch_f.round().max(1.0).to_u64()
     let bg = comp.bg ?? p.settings.bg
     let frame = Frame.new(w, h, bg)
-    let cam_mat = match comp.camera.clone() {
-        .Some(cam) => camera_mat(cam, cw_f, ch_f, t, fps, dur),
-        .None => mat_identity(),
+    let is_persp = match comp.camera.clone() {
+        .Some(c) => c.projection == "perspective"
+        .None => false,
+    }
+    if is_persp {
+        render3d_scene(mut frame, comp, t, fps, dur, cw_f, ch_f)
+    }
+    let cam_mat = if is_persp {
+        mat_identity()
+    } else {
+        match comp.camera.clone() {
+            .Some(cam) => camera_mat(cam, cw_f, ch_f, t, fps, dur),
+            .None => mat_identity(),
+        }
     }
     // stable sort layers by order (insertion sort; layer counts are small)
     let layers = comp.layers.clone()

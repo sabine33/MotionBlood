@@ -272,6 +272,48 @@ pub struct Obj {
     sprite_state: str = ""
     morph: f64 = -1.0
     morph_path: str = ""
+    pos_z: f64 = 0.0
+    rot_x: f64 = 0.0
+    rot_y: f64 = 0.0
+    scale_z: f64 = 1.0
+    m_prim: str = ""
+    m_radius: f64 = 0.0
+    m_inner: f64 = 0.0
+    m_outer: f64 = 0.0
+    m_seg: f64 = 48.0
+    m_rings: f64 = 24.0
+    m_sx: f64 = 1.0
+    m_sy: f64 = 1.0
+    m_sz: f64 = 1.0
+    m_pattern: str = ""
+    m_color: Option<(u8, u8, u8, f64)> = .None
+    m_color2: Option<(u8, u8, u8, f64)> = .None
+    m_color3: Option<(u8, u8, u8, f64)> = .None
+    m_spot: Option<(u8, u8, u8, f64)> = .None
+    m_atmo: Option<(u8, u8, u8, f64)> = .None
+    m_emissive: Option<(u8, u8, u8, f64)> = .None
+    m_emissive_strength: f64 = 0.0
+    m_atmo_strength: f64 = 0.0
+    m_rough: f64 = 0.5
+    m_spec: f64 = 0.3
+    m_seed: f64 = 0.0
+    m_scale: f64 = 1.0
+    m_bands: f64 = 8.0
+    m_turb: f64 = 0.0
+    m_opacity: f64 = 1.0
+    m_double: bool = false
+    m_spot_lat: f64 = 0.0
+    m_spot_lon: f64 = 0.0
+    m_spot_radius: f64 = 0.0
+    m_verts: Vec<(f64, f64, f64)> = Vec.new()
+    m_faces: Vec<(u64, u64, u64)> = Vec.new()
+    light_kind: str = ""
+    light_color: Option<(u8, u8, u8, f64)> = .None
+    light_intensity: f64 = 1.0
+    light_range: f64 = 0.0
+    ld_x: f64 = 0.0
+    ld_y: f64 = -1.0
+    ld_z: f64 = 0.0
 }
 
 pub struct Layer {
@@ -293,6 +335,22 @@ pub struct Camera {
     fov: f64 = 45.0
     projection: str = "2d"
     animate: Vec<Anim> = Vec.new()
+    cpos_x: f64 = 0.0
+    cpos_y: f64 = 0.0
+    cpos_z: f64 = 0.0
+    ctgt_x: f64 = 0.0
+    ctgt_y: f64 = 0.0
+    ctgt_z: f64 = 0.0
+    near_v: f64 = 2.0
+    far_v: f64 = 6000.0
+    sky: str = "none"
+    sky_density: f64 = 1.0
+    sky_seed: f64 = 0.0
+    sky_nebula: f64 = 0.0
+    bloom_v: f64 = 0.0
+    bloom_thresh: f64 = 0.72
+    bloom_radius: f64 = 24.0
+    exposure_v: f64 = 1.0
 }
 
 pub struct Composition {
@@ -751,6 +809,23 @@ pub fn compile_obj(mut cx: Ctx, ov: YVal, assets: YVal, components: YVal, fps: f
         }
         .None => {}
     }
+    match yget(ov.clone(), "position") ?? .Null {
+        .Seq(_) => { o.pos_z = ynum_or(yidx(yget(ov.clone(), "position") ?? .Null, 2u64) ?? .Null, 0.0) }
+        _ => {}
+    }
+    match yget(ov.clone(), "rotation") ?? .Null {
+        .Seq(_) => {
+            let rv = yget(ov.clone(), "rotation") ?? .Null
+            o.rot_x = parse_angle(yidx(rv.clone(), 0u64) ?? .Null)
+            o.rot_y = parse_angle(yidx(rv.clone(), 1u64) ?? .Null)
+            o.rotation = parse_angle(yidx(rv.clone(), 2u64) ?? .Null)
+        }
+        _ => {}
+    }
+    match yget(ov.clone(), "scale") ?? .Null {
+        .Seq(_) => { o.scale_z = ynum_or(yidx(yget(ov.clone(), "scale") ?? .Null, 2u64) ?? .Null, 1.0) }
+        _ => {}
+    }
     o.opacity = ynum_or(yget(ov.clone(), "opacity") ?? .Null, if obj_defs.opacity >= 0.0 { obj_defs.opacity } else { 1.0 })
     o.blend = ystr(yget(ov.clone(), "blend_mode") ?? .Str("normal"))
     o.corner_radius = ynum_or(yget(ov.clone(), "corner_radius") ?? yget(ov.clone(), "radius") ?? .Null, -1.0)
@@ -859,8 +934,97 @@ pub fn compile_obj(mut cx: Ctx, ov: YVal, assets: YVal, components: YVal, fps: f
         o.otype = "group"
         return resolve_asset(mut cx, o, ov.clone(), assets.clone())
     }
-    if t == "mesh" || t == "light" {
-        diag_warn(mut cx, "MB114", "object '${o.id}' is native 3D type '$t' — MotionBoood v1 renders 2D only; object skipped")
+    if t == "mesh" {
+        let mv = yget(ov.clone(), "mesh") ?? .Null
+        if y_kind(mv.clone()) == "map" {
+            o.m_prim = ystr(yget(mv.clone(), "primitive") ?? .Str(""))
+            o.m_radius = ynum_or(yget(mv.clone(), "radius") ?? .Null, 0.0)
+            o.m_inner = ynum_or(yget(mv.clone(), "inner_radius") ?? .Null, 0.0)
+            o.m_outer = ynum_or(yget(mv.clone(), "outer_radius") ?? .Null, 0.0)
+            o.m_seg = ynum_or(yget(mv.clone(), "segments") ?? .Null, 48.0)
+            o.m_rings = ynum_or(yget(mv.clone(), "rings") ?? .Null, 24.0)
+            match yget(mv.clone(), "size") ?? .Null {
+                .Seq(_) => {
+                    let sv = yget(mv.clone(), "size") ?? .Null
+                    o.m_sx = ynum_or(yidx(sv.clone(), 0u64) ?? .Null, 1.0)
+                    o.m_sy = ynum_or(yidx(sv.clone(), 1u64) ?? .Null, 1.0)
+                    o.m_sz = ynum_or(yidx(sv.clone(), 2u64) ?? .Null, 1.0)
+                }
+                .Num(x) => {
+                    o.m_sx = x
+                    o.m_sy = x
+                    o.m_sz = x
+                }
+                _ => {}
+            }
+            let verts = yget(mv.clone(), "vertices") ?? .Null
+            if y_kind(verts.clone()) == "seq" {
+                for vi in 0..y_len(verts.clone()) {
+                    let vv = yidx(verts.clone(), vi) ?? .Null
+                    o.m_verts.push((ynum_or(yidx(vv.clone(), 0u64) ?? .Null, 0.0), ynum_or(yidx(vv.clone(), 1u64) ?? .Null, 0.0), ynum_or(yidx(vv.clone(), 2u64) ?? .Null, 0.0)))
+                }
+            }
+            let faces = yget(mv.clone(), "faces") ?? .Null
+            if y_kind(faces.clone()) == "seq" {
+                for fi in 0..y_len(faces.clone()) {
+                    let fv = yidx(faces.clone(), fi) ?? .Null
+                    o.m_faces.push((ynum_or(yidx(fv.clone(), 0u64) ?? .Null, 0.0).max(0.0).to_u64(), ynum_or(yidx(fv.clone(), 1u64) ?? .Null, 0.0).max(0.0).to_u64(), ynum_or(yidx(fv.clone(), 2u64) ?? .Null, 0.0).max(0.0).to_u64()))
+                }
+            }
+            let mat = yget(mv.clone(), "material") ?? .Null
+            if y_kind(mat.clone()) == "map" {
+                o.m_pattern = ystr(yget(mat.clone(), "pattern") ?? .Str(""))
+                o.m_color = opt_color(yget(mat.clone(), "color") ?? .Null, cx.palette.clone())
+                o.m_color2 = opt_color(yget(mat.clone(), "color2") ?? .Null, cx.palette.clone())
+                o.m_color3 = opt_color(yget(mat.clone(), "color3") ?? .Null, cx.palette.clone())
+                o.m_spot = opt_color(yget(mat.clone(), "spot_color") ?? .Null, cx.palette.clone())
+                o.m_atmo = opt_color(yget(mat.clone(), "atmosphere") ?? .Null, cx.palette.clone())
+                o.m_emissive = opt_color(yget(mat.clone(), "emissive") ?? .Null, cx.palette.clone())
+                o.m_emissive_strength = ynum_or(yget(mat.clone(), "emissive_strength") ?? .Null, 0.0)
+                o.m_atmo_strength = ynum_or(yget(mat.clone(), "atmosphere_strength") ?? .Null, 0.0)
+                o.m_rough = ynum_or(yget(mat.clone(), "roughness") ?? .Null, 0.5)
+                o.m_spec = ynum_or(yget(mat.clone(), "specular") ?? .Null, 0.3)
+                o.m_seed = ynum_or(yget(mat.clone(), "seed") ?? .Null, 0.0)
+                o.m_scale = ynum_or(yget(mat.clone(), "scale") ?? .Null, 1.0)
+                o.m_bands = ynum_or(yget(mat.clone(), "bands") ?? .Null, 8.0)
+                o.m_turb = ynum_or(yget(mat.clone(), "turbulence") ?? .Null, 0.0)
+                o.m_opacity = ynum_or(yget(mat.clone(), "opacity") ?? .Null, 1.0)
+                o.m_double = ybool_or(yget(mat.clone(), "double_sided") ?? .Null, false)
+                o.m_spot_lat = ynum_or(yget(mat.clone(), "spot_lat") ?? .Null, 0.0)
+                o.m_spot_lon = ynum_or(yget(mat.clone(), "spot_lon") ?? .Null, 0.0)
+                o.m_spot_radius = ynum_or(yget(mat.clone(), "spot_radius") ?? .Null, 1.0)
+                if o.m_emissive is .None && o.m_pattern == "sun" {
+                    o.m_emissive = o.m_color.clone()
+                    if o.m_emissive_strength == 0.0 { o.m_emissive_strength = 1.6 }
+                }
+            }
+            let known = o.m_prim == "sphere" || o.m_prim == "box" || o.m_prim == "plane" || o.m_prim == "ring" || o.m_prim == "torus" || o.m_prim == "cylinder" || o.m_prim == "cone" || o.m_prim == "disc" || o.m_verts.len() > 0u64
+            if !known {
+                diag_warn(mut cx, "MB114", "object '${o.id}' mesh primitive '${o.m_prim}' is not supported (skipped)")
+            }
+        } else {
+            diag_warn(mut cx, "MB114", "object '${o.id}' is a mesh without a mesh: block (skipped)")
+        }
+    }
+    if t == "light" {
+        let lv = yget(ov.clone(), "light") ?? .Null
+        if y_kind(lv.clone()) == "map" {
+            o.light_kind = ystr(yget(lv.clone(), "kind") ?? .Str("point"))
+            o.light_color = opt_color(yget(lv.clone(), "color") ?? .Null, cx.palette.clone())
+            o.light_intensity = ynum_or(yget(lv.clone(), "intensity") ?? .Null, 1.0)
+            o.light_range = ynum_or(yget(lv.clone(), "range") ?? .Null, 0.0)
+            match yget(lv.clone(), "direction") ?? .Null {
+                .Seq(_) => {
+                    let dv = yget(lv.clone(), "direction") ?? .Null
+                    o.ld_x = ynum_or(yidx(dv.clone(), 0u64) ?? .Null, 0.0)
+                    o.ld_y = ynum_or(yidx(dv.clone(), 1u64) ?? .Null, -1.0)
+                    o.ld_z = ynum_or(yidx(dv.clone(), 2u64) ?? .Null, 0.0)
+                }
+                _ => {}
+            }
+        } else {
+            diag_warn(mut cx, "MB114", "object '${o.id}' is a light without a light: block (skipped)")
+        }
     }
     if t == "image" || t == "sprite" || t == "svg" {
         o = resolve_asset(mut cx, o, ov.clone(), assets.clone())
@@ -942,9 +1106,7 @@ pub fn compile_camera(mut cx: Ctx, v: YVal, fps: f64, cw: f64, ch: f64) -> Camer
     let cam = Camera.bare()
     check_keys(mut cx, v.clone(), CAMERA_KEYS, "camera")
     cam.projection = ystr(yget(v.clone(), "projection") ?? .Str("2d"))
-    if cam.projection == "perspective" {
-        diag_warn(mut cx, "MB114", "perspective (3D) camera — MotionBoood v1 renders the 2D pass only")
-    }
+    if cam.projection.len() == 0u64 { cam.projection = "2d" }
     cam.zoom = ynum_or(yget(v.clone(), "zoom") ?? .Null, 1.0)
     if cam.zoom <= 0.0 {
         diag_err(mut cx, "E111", "camera zoom must be > 0 (got ${cam.zoom})")
@@ -964,6 +1126,34 @@ pub fn compile_camera(mut cx: Ctx, v: YVal, fps: f64, cw: f64, ch: f64) -> Camer
     }
     cam.fov = ynum_or(yget(v.clone(), "fov") ?? .Null, 45.0)
     cam.animate = compile_anims(mut cx, yget(v.clone(), "animate") ?? .Null, fps, "camera")
+    match yget(v.clone(), "position") ?? .Null {
+        .Seq(_) => {
+            let pv = yget(v.clone(), "position") ?? .Null
+            cam.cpos_x = ynum_or(yidx(pv.clone(), 0u64) ?? .Null, 0.0)
+            cam.cpos_y = ynum_or(yidx(pv.clone(), 1u64) ?? .Null, 0.0)
+            cam.cpos_z = ynum_or(yidx(pv.clone(), 2u64) ?? .Null, 0.0)
+        }
+        _ => {}
+    }
+    match yget(v.clone(), "target") ?? yget(v.clone(), "center") ?? .Null {
+        .Seq(_) => {
+            let tv = yget(v.clone(), "target") ?? yget(v.clone(), "center") ?? .Null
+            cam.ctgt_x = ynum_or(yidx(tv.clone(), 0u64) ?? .Null, 0.0)
+            cam.ctgt_y = ynum_or(yidx(tv.clone(), 1u64) ?? .Null, 0.0)
+            cam.ctgt_z = ynum_or(yidx(tv.clone(), 2u64) ?? .Null, 0.0)
+        }
+        _ => {}
+    }
+    cam.near_v = ynum_or(yget(v.clone(), "near") ?? .Null, 2.0)
+    cam.far_v = ynum_or(yget(v.clone(), "far") ?? .Null, 6000.0)
+    cam.sky = ystr(yget(v.clone(), "sky") ?? .Str("none"))
+    cam.sky_density = ynum_or(yget(v.clone(), "sky_density") ?? .Null, 1.0)
+    cam.sky_seed = ynum_or(yget(v.clone(), "sky_seed") ?? .Null, 0.0)
+    cam.sky_nebula = ynum_or(yget(v.clone(), "sky_nebula") ?? .Null, 0.0)
+    cam.bloom_v = ynum_or(yget(v.clone(), "bloom") ?? .Null, 0.0)
+    cam.bloom_thresh = ynum_or(yget(v.clone(), "bloom_threshold") ?? .Null, 0.72)
+    cam.bloom_radius = ynum_or(yget(v.clone(), "bloom_radius") ?? .Null, 24.0)
+    cam.exposure_v = ynum_or(yget(v.clone(), "exposure") ?? .Null, 1.0)
     cam
 }
 
