@@ -301,4 +301,5 @@ and `motionboood check`/`lint` on examples before opening a PR.
 - Embedded font: public-domain `font8x8_basic` (Daniel Hepper; IBM-derived).
 - Language, standard library, `yaml`/`image` packages: [Blood](https://github.com/anomalyco/blood).
 
-Released under the [MIT License](LICENSE). **MotionBlood v1.0.0**
+Released under the [MIT License](LICENSE). See [`NOTICE.md`](NOTICE.md) for
+third-party attribution. **MotionBlood v1.0.0**
