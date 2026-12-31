@@ -1,0 +1,201 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build/upload (e.g. v1.0.0). Leave empty to build artifacts only."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event_name == 'release' && github.event.release.tag_name || github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            os: ubuntu-24.04
+            kind: tar
+          - target: linux-arm64
+            os: ubuntu-24.04
+            kind: tar
+          - target: macos-arm64
+            os: macos-15
+            kind: tar
+          - target: macos-x64
+            os: macos-15
+            kind: tar
+          - target: windows-x64
+            os: windows-latest
+            kind: zip
+          - target: windows-arm64
+            os: windows-latest
+            kind: zip
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Blood (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+          sh install.sh --version 0.0.25
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install Blood (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o install.ps1 https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.ps1
+          pwsh -File install.ps1 -Version 0.0.25 -InstallRoot "$env:RUNNER_TEMP\blood" -NoPathUpdate -SkipDoctor
+          echo "$env:RUNNER_TEMP\blood\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Install Linux cross-build toolchain
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          if [ "${{ matrix.target }}" = "linux-arm64" ]; then
+            sudo apt-get install -yqq --no-install-recommends clang lld gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+          else
+            sudo apt-get install -yqq --no-install-recommends clang lld
+          fi
+
+      - name: Build release binary (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          blood pkg fetch
+          blood build --release --target "$TARGET" -o motionblood
+          file motionblood
+          chmod +x motionblood
+
+      - name: Build release binary (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          blood.exe pkg fetch
+          blood.exe build --release --target "$TARGET" -o motionblood.exe
+          ls -la motionblood.exe
+
+      - name: Package (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.event.release.tag_name }}"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          if [ -z "$TAG" ]; then TAG="v1.0.0"; fi
+          VERSION="${TAG#v}"
+          mkdir -p stage/licenses dist
+          cp motionblood README.md LICENSE CONTRIBUTORS.md NOTICE.md stage/
+          cp licenses/Hack-LICENSE.md stage/licenses/
+          ARCHIVE="motionblood-${VERSION}-${TARGET}.tar.gz"
+          tar -czf "dist/${ARCHIVE}" -C stage .
+          (cd dist && sha256sum "${ARCHIVE}" > "${ARCHIVE}.sha256")
+          cat "dist/${ARCHIVE}.sha256"
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ('${{ github.event_name }}' -eq 'release') {
+            $tag = '${{ github.event.release.tag_name }}'
+          } elseif ('${{ github.event_name }}' -eq 'workflow_dispatch') {
+            $tag = '${{ inputs.tag }}'
+          } else {
+            $tag = $env:GITHUB_REF_NAME
+          }
+          if ([string]::IsNullOrEmpty($tag)) { $tag = 'v1.0.0' }
+          $version = $tag -replace '^v', ''
+          New-Item -ItemType Directory -Force -Path stage, dist | Out-Null
+          Copy-Item motionblood.exe, README.md, LICENSE, CONTRIBUTORS.md, NOTICE.md stage\
+          New-Item -ItemType Directory -Force -Path stage\licenses | Out-Null
+          Copy-Item licenses\Hack-LICENSE.md stage\licenses\
+          $archive = "motionblood-$version-${{ matrix.target }}.zip"
+          Compress-Archive -Path stage\* -DestinationPath "dist\$archive" -Force
+          $hash = (Get-FileHash -Algorithm SHA256 "dist\$archive").Hash.ToLower()
+          "$hash  $archive" | Set-Content -Encoding ascii "dist\$archive.sha256"
+          Get-Content "dist\$archive.sha256"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: motionblood-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release assets
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: motionblood-*
+          path: dist
+          merge-multiple: true
+
+      - name: Collect checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          ls -la
+          cat *.sha256 > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+
+      - name: Upload to release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.event.release.tag_name }}"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "MotionBlood ${TAG#v}" --generate-notes
+          fi
+          find dist -maxdepth 1 -type f \( -name '*.tar.gz' -o -name '*.zip' -o -name 'SHA256SUMS.txt' \) -print0 \
+            | xargs -0 gh release upload "$TAG" --clobber
+          gh release view "$TAG" --json url,assets --jq '{url, assets: [.assets[].name]}'

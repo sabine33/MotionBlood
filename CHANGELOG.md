@@ -6,6 +6,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- Cross-platform release workflow (`.github/workflows/release.yml`) that builds
+  release binaries for Linux x64/arm64, macOS arm64/x64 and Windows
+  x64/arm64, packages them with checksums and attaches them to GitHub
+  Releases on tag/release.
+
+### Changed
+- Removed non-essential example projects (`native-3d`, `solar-system`,
+  `walking-man`, `motu-patlu`, `motu-patlu-3d`); the kept examples cover the
+  starter, timeline, full schema, typography, native 3D solar system,
+  showcase films and intro film.
+
 ### Fixed
 - Contributor attribution: added `CONTRIBUTORS.md` and credited Sabin Khanal
   (`sabin.khanal.33@gmail.com`, [@sabine33](https://github.com/sabine33)) in

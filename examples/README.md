@@ -92,21 +92,17 @@ into `final.mp4` (PCM audio track) by `--mp4` — no ffmpeg needed.
 | :-- | :-- |
 | [`intro/`](intro/video.yaml) | 30 s launch film: 5 compositions on a timeline, 3D title scene, VFX stack, red brand system, voice/SFX pipeline |
 | [`full-schema/`](full-schema/video.yaml) | Broad supported schema: components, variables, palette tokens, assets (PNG/SVG), all shape/text/animation kinds, 2D + 3D compositions, timeline |
-| [`native-3d/`](native-3d/video.yaml) | Self-contained native 3D orrery: sun, earth, moon, rings, floor, space sky, lights, bloom |
 | [`showcase/`](showcase/README.md) | Four 8-second procedural design films + shared fonts and synthesized scores |
 | [`graphics-typography/`](graphics-typography/video.yaml) | Vector shapes, gradients, patterns, SVG, paths, morphing, strokes, rich text, text-on-path |
 | [`3d-solar-system/`](3d-solar-system/video.yaml) | Native CPU 3D solar system with four compositions (`solar_system`, `earth_moon`, `jupiter`, `saturn`) |
 | [`demo/`](demo/video.yaml) | Compact starter: camera zoom, gradient orb, rotated star, expression orbit, text reveal, vignette + grain |
 | [`timeline/`](timeline/video.yaml) | Two compositions cut on a timeline with `work_area` |
-| [`solar-system/`](solar-system/video.yaml) | 2D procedural solar system |
-| [`walking-man/`](walking-man/video.yaml) | FK-rigged procedural walk cycle with parallax |
-| [`motu-patlu/`](motu-patlu/video.yaml) · [`motu-patlu-3d/`](motu-patlu-3d/video.yaml) | 2D and 3D character duo walks |
 
 ## Quick commands
 
 ```bash
 motionblood check  examples/demo/video.yaml
 motionblood frame  examples/full-schema/video.yaml --composition main --time 2.5s --output /tmp/fs.png
-motionblood render examples/native-3d/video.yaml --composition orbit --output out/orbit --format ppm --mp4
+motionblood render examples/3d-solar-system/video.yaml --composition solar_system --output out/orbit --format ppm --mp4
 motionblood frame  examples/3d-solar-system/video.yaml --composition earth_moon --time 2s --output /tmp/earth.png
 ```

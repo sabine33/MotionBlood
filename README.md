@@ -106,7 +106,12 @@ More runnable projects live in [`examples/`](examples/README.md).
 
 ## Quick start
 
-Requires **[Blood](https://github.com/anomalyco/blood) 0.0.25+** to build.
+Prebuilt `motionblood` binaries for **Linux x64/arm64**, **macOS arm64/x64**
+and **Windows x64/arm64** are attached to
+[GitHub Releases](https://github.com/sabine33/MotionBlood/releases) (`.tar.gz`
+for Unix, `.zip` for Windows). Or build from source with
+**[Blood](https://github.com/anomalyco/blood) 0.0.25+**.
+
 The built `motionblood` binary has **zero runtime dependencies**: PNG/JPG/PPM
 frames and H.264/MP4 (`--mp4`) are produced natively — no `ffmpeg` needed.
 
@@ -263,11 +268,8 @@ npx skills add sabine33/motionblood-video
 | [`examples/3d-solar-system/`](examples/3d-solar-system/video.yaml) | native CPU 3D solar system with four compositions |
 | [`examples/graphics-typography/`](examples/graphics-typography/video.yaml) | vector shapes, gradients, patterns, SVG, morphing, rich typography |
 | [`examples/full-schema/`](examples/full-schema/video.yaml) | full supported 2D schema + components + variables + assets + 3D composition + timeline |
-| [`examples/native-3d/`](examples/native-3d/video.yaml) | self-contained native 3D orrery: sun, earth, moon, rings, floor, sky, bloom, lights |
 | [`examples/demo/`](examples/demo/video.yaml) | camera zoom, gradients, star, expression orbit, text reveal, vignette + grain |
 | [`examples/timeline/`](examples/timeline/video.yaml) | two compositions cut on a timeline with `work_area` |
-| [`examples/solar-system/`](examples/solar-system/video.yaml) | 2D procedural solar system |
-| [`examples/walking-man/`](examples/walking-man/video.yaml) · [`examples/motu-patlu/`](examples/motu-patlu/video.yaml) · [`motu-patlu-3d/`](examples/motu-patlu-3d/video.yaml) | rigged character walks (2D and 3D) |
 
 All bundled examples pass `motionblood check` and `motionblood lint --strict`.
 

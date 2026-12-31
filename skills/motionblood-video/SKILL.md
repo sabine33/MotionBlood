@@ -75,10 +75,6 @@ Bundled runnable examples in the repo (all pass `check` and `lint`):
 | `examples/demo/video.yaml` | camera zoom, gradients, star, expression orbit, text reveal, vignette+grain |
 | `examples/timeline/video.yaml` | two compositions on a timeline (`work_area`) |
 | `examples/full-schema/video.yaml` | broad 2D schema + components + variables + timeline + 3D composition + assets |
-| `examples/native-3d/video.yaml` | self-contained 3D orrery (sun, earth, moon, rings, floor, sky, bloom, lights) |
-| `examples/solar-system/video.yaml` | 2D procedural solar system |
-| `examples/walking-man/video.yaml` | FK-rigged procedural walk cycle with parallax |
-| `examples/motu-patlu/video.yaml`, `examples/motu-patlu-3d/video.yaml` | character walks |
 | `examples/showcase/{lumen,orbital,afterglow,wander}/video.yaml` | four 8s design films (gradients, space flyby, synthwave grid, paper-cut parallax) |
 | `examples/3d-solar-system/video.yaml` | native 3D solar system with four compositions |
 | `examples/graphics-typography/video.yaml` | shapes, gradients, patterns, SVG, paths, rich typography |
@@ -708,7 +704,6 @@ fields `color`, `color2`, `color3`, `spot_color`, `atmosphere`, `emissive`,
 `scale`, `bands`, `turbulence`, `opacity`, `double_sided`, `spot_lat`,
 `spot_lon`, `spot_radius`. Animatable 3D props use `.x/.y/.z` suffixes.
 Read `references/3d.md` before building a 3D scene; see
-`examples/native-3d/video.yaml`.
 
 ---
 
