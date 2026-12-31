@@ -370,6 +370,7 @@ pub struct Composition {
 pub struct Clip {
     id: str = ""
     kind: str = ""
+    track: str = ""
     source: str = ""
     layer: str = ""
     start: f64 = 0.0
@@ -1322,6 +1323,7 @@ pub fn compile_timelines(mut cx: Ctx, v: YVal, fps: f64) -> Vec<Timeline> {
             for tri in 0..y_len(tracks.clone()) {
                 let trv = yidx(tracks.clone(), tri) ?? .Null
                 check_keys(mut cx, trv.clone(), TRACK_KEYS, "track in timeline '${tl.id}'")
+                let track_id = ystr(yget(trv.clone(), "id") ?? .Str("track-$tri"))
                 let clips = yget(trv.clone(), "clips") ?? .Null
                 if y_kind(clips.clone()) == "seq" {
                     for ci in 0..y_len(clips.clone()) {
@@ -1329,6 +1331,7 @@ pub fn compile_timelines(mut cx: Ctx, v: YVal, fps: f64) -> Vec<Timeline> {
                         check_keys(mut cx, cv.clone(), CLIP_KEYS, "clip in timeline '${tl.id}'")
                         let clip = Clip {}
                         clip.id = ystr(yget(cv.clone(), "id") ?? .Str("clip-$ci"))
+                        clip.track = track_id.clone()
                         clip.source = ystr(yget(cv.clone(), "composition") ?? .Null)
                         if clip.source.len() > 0u64 { clip.kind = "composition" }
                         let tsrc = ystr(yget(cv.clone(), "timeline") ?? .Null)

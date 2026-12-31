@@ -36,8 +36,12 @@ First production release of the MotionBlood engine (CLI: `motionblood`).
 - Complete AI-agent skill (`skills/motionblood-video`) with workflow,
   cheatsheet, cookbook, troubleshooting, 3D guide and full-schema sample.
 - Bundled examples: demo, timeline, full-schema, native-3d, 2D solar system,
-  walking man, Motu/Patlu 2D and 3D.
-- GitHub Actions CI (Blood install, tests, build, example check/lint).
+  walking man, Motu/Patlu 2D and 3D, showcase films (Lumen, Orbital, Afterglow,
+  Wander), 3D Solar System (4 compositions), graphics-typography, and the
+  30-second intro film with Speechify voiceover + synthesized SFX/VFX.
+- Separate public skill repo `sabine33/motionblood-video` with auto-sync CI/CD.
+- GitHub Actions CI (Blood install, tests, build, all examples check/lint,
+  MP4 smoke render, optional instant skill-repo dispatch).
 
 ### Changed
 - Schema handling accepts **only** `motionblood/v1`; a single v1 schema with
@@ -51,6 +55,9 @@ First production release of the MotionBlood engine (CLI: `motionblood`).
 - `lint` adds `object_offscreen` and `text_overflow` findings.
 
 ### Fixed
+- Expression lexer no longer swallows `-`/`+` into numbers (`7.1-time` without
+  spaces now parses correctly; fixes `clamp((7.1-time)/0.8, 0, 1)`-style scripts).
+- `lint` clip-overlap check only compares clips on the same timeline track.
 - `project.settings` lookup during compilation.
 - Missing `default_composition`/`default_timeline` now diagnosed (`E009`/`E010`).
 - Per-format file extensions for frame/render/snapshot (JPEG/PPM/PNG).

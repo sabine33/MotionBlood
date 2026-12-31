@@ -1,0 +1,2269 @@
+schema: motionblood/v1
+validation: strict
+default_composition: main
+default_timeline: film
+project:
+  name: "MotionBlood \u2014 30s Intro"
+  version: 1.0.0
+  description: 30-second horizontal launch film rendered by MotionBlood itself, with Speechify voiceover, synthesized SFX and VFX.
+  settings:
+    width: 1280
+    height: 720
+    fps: 30
+    duration: 30s
+    background: '#0b0205'
+    color:
+      palette:
+        red: '#ff2442'
+        red2: '#ff5c73'
+        pink: '#ffd6dc'
+        dark: '#0b0205'
+        mid: '#24040c'
+        card: '#13040a'
+        white: '#f8fafc'
+    defaults:
+      color: '#f8fafc'
+      font_size: 32
+compositions:
+- id: hook
+  duration: 4.0s
+  background: '#080104'
+  camera:
+    zoom: 1.0
+    animate:
+    - property: camera.zoom
+      from: 1.0
+      to: 1.07
+      start: 0s
+      duration: 4s
+      easing: ease-out
+  effects:
+  - type: vignette
+    amount: 0.38
+    radius: 0.5
+    softness: 0.5
+  layers:
+  - id: bg
+    objects:
+    - id: bar_l
+      type: rect
+      position:
+      - 0
+      - 0
+      size:
+      - 22
+      - 720
+      style:
+        fill: '#3a0714'
+    - id: bar_r
+      type: rect
+      position:
+      - 1258
+      - 0
+      size:
+      - 22
+      - 720
+      style:
+        fill: '#ff2442'
+    - id: orb_glow
+      type: circle
+      anchor: center
+      position:
+      - 640.0
+      - 360.0
+      size:
+      - 620
+      - 620
+      blend_mode: screen
+      style:
+        gradient:
+          type: radial
+          center:
+          - 50%
+          - 50%
+          radius: 50%
+          stops:
+          - offset: 0.0
+            color: rgba(255,36,66,0.85)
+          - offset: 0.45
+            color: rgba(255,36,66,0.22)
+          - offset: 1.0
+            color: rgba(255,36,66,0.0)
+      animations:
+      - preset: pulse
+        start: 0s
+        duration: 2s
+        amount: 1.12
+        yoyo: true
+        repeat: infinite
+    - id: ring
+      type: circle
+      anchor: center
+      pivot: center
+      position:
+      - 640.0
+      - 360.0
+      size:
+      - 426.67
+      - 426.67
+      style:
+        stroke: '#ff2442'
+        stroke_width: 3.33
+        dash:
+        - 20.0
+        - 14.67
+        cap: round
+      animations:
+      - property: rotation
+        from: 0
+        to: 360
+        start: 0s
+        duration: 8s
+        easing: linear
+        repeat: infinite
+    - id: ring2
+      type: ellipse
+      anchor: center
+      pivot: center
+      position:
+      - 640.0
+      - 360.0
+      size:
+      - 653.33
+      - 480.0
+      style:
+        stroke: rgba(255,92,115,0.35)
+        stroke_width: 2.0
+        dash:
+        - 6.67
+        - 10.67
+      animations:
+      - property: rotation
+        from: 0
+        to: -180
+        start: 0s
+        duration: 12s
+        easing: linear
+        repeat: infinite
+  - id: particles
+    objects:
+    - id: hp0
+      type: circle
+      anchor: center
+      position:
+      - 558.0
+      - 524.67
+      size:
+      - 4.0
+      - 4.0
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 558 + 24.67*sin(time*1.14 + 0.45)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: 524.67 + 34*cos(time*0.91 + 0.45)
+    - id: hp1
+      type: circle
+      anchor: center
+      position:
+      - 938.67
+      - 474.0
+      size:
+      - 4.0
+      - 4.0
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 938.67 + 19.33*sin(time*1.02 + 0.54)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: 474 + 12.67*cos(time*0.82 + 0.54)
+    - id: hp2
+      type: circle
+      anchor: center
+      position:
+      - 498.67
+      - 312.67
+      size:
+      - 4.0
+      - 4.0
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 498.67 + 11.33*sin(time*1.23 + 5.95)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: 312.67 + 33.33*cos(time*0.98 + 5.95)
+    - id: hp3
+      type: circle
+      anchor: center
+      position:
+      - 514.67
+      - 285.33
+      size:
+      - 5.33
+      - 5.33
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 514.67 + 21.33*sin(time*1.46 + 0.29)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: 285.33 + 26.67*cos(time*1.17 + 0.29)
+    - id: hp4
+      type: circle
+      anchor: center
+      position:
+      - 746.0
+      - 494.67
+      size:
+      - 6.67
+      - 6.67
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 746 + 13.33*sin(time*1.28 + 3.52)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: 494.67 + 34*cos(time*1.02 + 3.52)
+    - id: hp5
+      type: circle
+      anchor: center
+      position:
+      - 461.33
+      - 274.67
+      size:
+      - 4.0
+      - 4.0
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 461.33 + 11.33*sin(time*0.66 + 3.44)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: 274.67 + 35.33*cos(time*0.53 + 3.44)
+    - id: hp6
+      type: circle
+      anchor: center
+      position:
+      - 745.33
+      - 730.67
+      size:
+      - 9.33
+      - 9.33
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 745.33 + 28.67*sin(time*1.07 + 4.88)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: 730.67 + 24.67*cos(time*0.86 + 4.88)
+    - id: hp7
+      type: circle
+      anchor: center
+      position:
+      - 508.0
+      - 768.0
+      size:
+      - 5.33
+      - 5.33
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 508 + 30*sin(time*0.9 + 0.51)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: 768 + 23.33*cos(time*0.72 + 0.51)
+    - id: hp8
+      type: circle
+      anchor: center
+      position:
+      - 609.33
+      - 126.0
+      size:
+      - 4.0
+      - 4.0
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 609.33 + 23.33*sin(time*1.02 + 0.74)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: 126 + 15.33*cos(time*0.82 + 0.74)
+    - id: hp9
+      type: circle
+      anchor: center
+      position:
+      - 902.0
+      - 243.33
+      size:
+      - 4.0
+      - 4.0
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 902 + 22.67*sin(time*1.17 + 4.8)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: 243.33 + 23.33*cos(time*0.94 + 4.8)
+  - id: copy
+    objects:
+    - id: kicker
+      type: text
+      text: MOTIONBLOOD  //  30 SECOND LAUNCH FILM
+      anchor: center
+      position:
+      - 640.0
+      - 85.33
+      style:
+        font_size: 17.33
+        color: '#ff5c73'
+        align: center
+        letter_spacing: 4.0
+      animations:
+      - preset: fade-in
+        start: 0.05s
+        duration: 0.5s
+    - id: h1
+      type: text
+      text: NO BROWSER.
+      anchor: center
+      position:
+      - 640.0
+      - 220.0
+      style:
+        font_size: 78.67
+        color: '#f8fafc'
+        align: center
+        letter_spacing: 2.67
+      animations:
+      - preset: slide-in-up
+        start: 0.15s
+        duration: 0.45s
+        amount: 46.67
+        easing: ease-out
+      - property: opacity
+        from: 0
+        to: 1
+        start: 0.15s
+        duration: 0.35s
+    - id: h2
+      type: text
+      text: NO GPU.
+      anchor: center
+      position:
+      - 640.0
+      - 316.67
+      style:
+        font_size: 78.67
+        color: '#f8fafc'
+        align: center
+        letter_spacing: 2.67
+      animations:
+      - preset: slide-in-up
+        start: 1.15s
+        duration: 0.45s
+        amount: 46.67
+        easing: ease-out
+      - property: opacity
+        from: 0
+        to: 1
+        start: 1.15s
+        duration: 0.35s
+    - id: h3
+      type: text
+      text: NO TIMELINE.
+      anchor: center
+      position:
+      - 640.0
+      - 413.33
+      style:
+        font_size: 78.67
+        color: '#f8fafc'
+        align: center
+        letter_spacing: 2.67
+      animations:
+      - preset: slide-in-up
+        start: 2.1s
+        duration: 0.45s
+        amount: 46.67
+        easing: ease-out
+      - property: opacity
+        from: 0
+        to: 1
+        start: 2.1s
+        duration: 0.35s
+    - id: h4
+      type: text
+      text: JUST YAML.
+      anchor: center
+      position:
+      - 640.0
+      - 533.33
+      style:
+        font_size: 85.33
+        color: '#ff2442'
+        align: center
+        letter_spacing: 4.0
+      animations:
+      - preset: pop-in
+        start: 3.0s
+        duration: 0.5s
+        easing: ease-out-back
+      - preset: pulse
+        start: 3.5s
+        duration: 0.45s
+        amount: 1.06
+- id: what
+  duration: 6.45s
+  background: '#080104'
+  camera:
+    zoom: 1.0
+    animate:
+    - property: camera.zoom
+      from: 1.03
+      to: 1.0
+      start: 0s
+      duration: 6.45s
+      easing: ease-out
+  effects:
+  - type: vignette
+    amount: 0.34
+    radius: 0.5
+    softness: 0.5
+  layers:
+  - id: bg
+    objects:
+    - id: line_l
+      type: rect
+      position:
+      - 0.0
+      - 0.0
+      size:
+      - 12.0
+      - 720.0
+      style:
+        fill: '#ff2442'
+    - id: line_bottom
+      type: rect
+      position:
+      - 0.0
+      - 710.67
+      size:
+      - 1280.0
+      - 9.33
+      style:
+        fill: '#7f1d2d'
+  - id: title
+    objects:
+    - id: t1
+      type: text
+      text: DECLARATIVE YAML
+      anchor: center
+      position:
+      - 640.0
+      - 77.33
+      style:
+        font_size: 50.67
+        color: '#f8fafc'
+        align: center
+        letter_spacing: 2.67
+      animations:
+      - preset: slide-in-down
+        start: 0.05s
+        duration: 0.5s
+        amount: 26.67
+        easing: ease-out
+    - id: t2
+      type: text
+      text: ONE FILE. EVERY FRAME.
+      anchor: center
+      position:
+      - 640.0
+      - 120.0
+      style:
+        font_size: 17.33
+        color: '#ff5c73'
+        align: center
+        letter_spacing: 4.0
+      animations:
+      - preset: fade-in
+        start: 0.3s
+        duration: 0.6s
+  - id: code
+    objects:
+    - id: code_card
+      type: rounded-rect
+      position:
+      - 66.67
+      - 157.33
+      size:
+      - 533.33
+      - 440.0
+      corner_radius: 17.33
+      style:
+        fill: '#13040a'
+        stroke: '#ff2442'
+        stroke_width: 2.0
+        strokes:
+        - color: '#3a0714'
+          width: 6.67
+      animations:
+      - preset: slide-in-left
+        start: 0.25s
+        duration: 0.6s
+        amount: 80.0
+        easing: ease-out
+      - property: opacity
+        from: 0
+        to: 1
+        start: 0.25s
+        duration: 0.4s
+    - id: code_title
+      type: text
+      text: scene.yaml
+      position:
+      - 93.33
+      - 174.67
+      style:
+        font_size: 22.67
+        color: '#ff2442'
+        letter_spacing: 1.33
+      animations:
+      - preset: fade-in
+        start: 0.55s
+        duration: 0.4s
+    - id: code_rule
+      type: rect
+      position:
+      - 93.33
+      - 208.0
+      size:
+      - 480.0
+      - 1.33
+      style:
+        fill: '#7f1d2d'
+      animations:
+      - preset: fade-in
+        start: 0.6s
+        duration: 0.4s
+    - id: code_lines
+      type: text
+      text: "schema: motionblood/v1\nproject:\n  name: Launch Film\ncompositions:\n  - id: main\n    layers:\n      - id: hero\n        objects:\n          - type:\
+        \ mesh\n            mesh: {primitive: sphere}"
+      position:
+      - 93.33
+      - 225.33
+      style:
+        font_size: 19.33
+        color: '#ffd6dc'
+        line_height: 1.42
+        letter_spacing: 0.67
+      animations:
+      - preset: fade-in
+        start: 0.75s
+        duration: 0.6s
+    - id: code_hl
+      type: rect
+      position:
+      - 82.67
+      - 248.0
+      size:
+      - 3.33
+      - 29.33
+      style:
+        fill: '#ff2442'
+      animations:
+      - property: y
+        from: 248.0
+        to: 546.67
+        start: 0.9s
+        duration: 3.2s
+        easing: linear
+        yoyo: true
+        repeat: infinite
+  - id: output
+    objects:
+    - id: arrow
+      type: text
+      text: ->
+      anchor: center
+      position:
+      - 640.0
+      - 373.33
+      style:
+        font_size: 48.0
+        color: '#ff2442'
+        align: center
+      animations:
+      - preset: pulse
+        start: 0.8s
+        duration: 1s
+        amount: 1.16
+        yoyo: true
+        repeat: infinite
+    - id: out_card
+      type: rounded-rect
+      position:
+      - 680.0
+      - 157.33
+      size:
+      - 533.33
+      - 440.0
+      corner_radius: 17.33
+      style:
+        fill: '#13040a'
+        stroke: '#ff2442'
+        stroke_width: 2.0
+        strokes:
+        - color: '#3a0714'
+          width: 6.67
+      animations:
+      - preset: slide-in-right
+        start: 0.4s
+        duration: 0.6s
+        amount: 80.0
+        easing: ease-out
+      - property: opacity
+        from: 0
+        to: 1
+        start: 0.4s
+        duration: 0.4s
+    - id: out_badge
+      type: rounded-rect
+      position:
+      - 706.67
+      - 181.33
+      size:
+      - 160.0
+      - 38.67
+      corner_radius: 19.33
+      style:
+        fill: '#ff2442'
+      animations:
+      - preset: pop-in
+        start: 0.8s
+        duration: 0.45s
+    - id: out_badge_t
+      type: text
+      text: RENDERING
+      anchor: center
+      position:
+      - 786.67
+      - 200.67
+      style:
+        font_size: 17.33
+        color: '#0b0205'
+        align: center
+        letter_spacing: 1.33
+      animations:
+      - preset: fade-in
+        start: 0.85s
+        duration: 0.4s
+    - id: out_orb
+      type: circle
+      anchor: center
+      position:
+      - 946.67
+      - 286.67
+      size:
+      - 126.67
+      - 126.67
+      style:
+        gradient:
+          type: radial
+          center:
+          - 38%
+          - 34%
+          radius: 65%
+          stops:
+          - offset: 0.0
+            color: '#ffe4e8'
+          - offset: 0.35
+            color: '#ff5c73'
+          - offset: 1.0
+            color: '#5c0a18'
+      animations:
+      - property: y
+        from: 286.67
+        to: 260.0
+        start: 0.8s
+        duration: 2.2s
+        easing: ease-in-out
+        yoyo: true
+        repeat: infinite
+    - id: out_star
+      type: star
+      anchor: center
+      pivot: center
+      position:
+      - 780.0
+      - 286.67
+      size:
+      - 100.0
+      - 100.0
+      star_points: 6
+      inner_radius: 0.45
+      style:
+        fill: '#ff2442'
+        stroke: '#ffd6dc'
+        stroke_width: 2.0
+      animations:
+      - property: rotation
+        from: 0
+        to: 360
+        start: 0.6s
+        duration: 6s
+        easing: linear
+        repeat: infinite
+    - id: out_ring
+      type: ellipse
+      anchor: center
+      pivot: center
+      position:
+      - 946.67
+      - 406.67
+      size:
+      - 200.0
+      - 66.67
+      style:
+        stroke: '#ff5c73'
+        stroke_width: 2.67
+      animations:
+      - property: rotation
+        from: 0
+        to: 360
+        start: 0s
+        duration: 5s
+        easing: linear
+        repeat: infinite
+    - id: out_path
+      type: path
+      position:
+      - 693.33
+      - 360.0
+      path: M 0 20 L 36.67 0 L 73.33 20 L 36.67 40 Z
+      style:
+        fill: '#7f1d2d'
+        stroke: '#ff5c73'
+        stroke_width: 1.33
+      animations:
+      - property: x
+        from: 693.33
+        to: 1000.0
+        start: 1.2s
+        duration: 3.6s
+        easing: ease-in-out
+        yoyo: true
+        repeat: infinite
+    - id: f1
+      type: text
+      text: PNG
+      anchor: center
+      position:
+      - 780.0
+      - 440.0
+      style:
+        font_size: 26.67
+        color: '#f8fafc'
+        align: center
+        letter_spacing: 2.67
+      animations:
+      - preset: pop-in
+        start: 3.1s
+        duration: 0.4s
+    - id: f2
+      type: text
+      text: MP4
+      anchor: center
+      position:
+      - 946.67
+      - 440.0
+      style:
+        font_size: 26.67
+        color: '#ff2442'
+        align: center
+        letter_spacing: 2.67
+      animations:
+      - preset: pop-in
+        start: 4.0s
+        duration: 0.4s
+    - id: f3
+      type: text
+      text: 3D
+      anchor: center
+      position:
+      - 1066.67
+      - 440.0
+      style:
+        font_size: 26.67
+        color: '#ff5c73'
+        align: center
+        letter_spacing: 2.67
+      animations:
+      - preset: pop-in
+        start: 4.9s
+        duration: 0.4s
+    - id: out_cap
+      type: text
+      text: DETERMINISTIC OUTPUT
+      anchor: center
+      position:
+      - 946.67
+      - 533.33
+      style:
+        font_size: 20.0
+        color: '#ffd6dc'
+        align: center
+        letter_spacing: 2.67
+      animations:
+      - preset: fade-in
+        start: 1.4s
+        duration: 0.5s
+- id: features
+  duration: 6.8s
+  background: '#0b0205'
+  camera:
+    projection: perspective
+    fov: 40
+    position:
+    - 0
+    - 8
+    - 78
+    target:
+    - 0
+    - 0
+    - 0
+    sky: space
+    sky_density: 1.4
+    sky_seed: 11
+    sky_nebula: 0.35
+    bloom: 0.8
+    bloom_threshold: 0.66
+    bloom_radius: 18
+    exposure: 1.05
+    animate:
+    - property: camera.position.x
+      from: -10
+      to: 10
+      start: 0s
+      duration: 6.8s
+      easing: ease-in-out
+      yoyo: true
+      repeat: infinite
+  effects:
+  - type: vignette
+    amount: 0.32
+    radius: 0.5
+    softness: 0.5
+  layers:
+  - id: space3d
+    order: 0
+    objects:
+    - id: key
+      type: light
+      position:
+      - 0
+      - 16
+      - 30
+      light:
+        kind: point
+        color: '#ffd0d6'
+        intensity: 2.4
+    - id: amb
+      type: light
+      position:
+      - 0
+      - 0
+      - 0
+      light:
+        kind: ambient
+        color: '#3a0714'
+        intensity: 0.55
+    - id: planet
+      type: mesh
+      position:
+      - 0
+      - 0
+      - 0
+      rotation:
+      - 12
+      - 20
+      - 0
+      mesh:
+        primitive: sphere
+        radius: 11
+        segments: 32
+        rings: 14
+        material:
+          pattern: bands
+          bands: 10
+          color: '#ff2442'
+          color2: '#5c0a18'
+          color3: '#ff9aa8'
+          turbulence: 0.5
+          emissive: '#ff2442'
+          emissive_strength: 0.35
+          atmosphere: '#ff5c73'
+          atmosphere_strength: 0.6
+          seed: 5
+      animations:
+      - property: rotation.y
+        from: 0
+        to: 360
+        start: 0s
+        duration: 6.8s
+        easing: linear
+        repeat: infinite
+    - id: halo
+      type: mesh
+      position:
+      - 0
+      - 0
+      - 0
+      rotation:
+      - 70
+      - 0
+      - 20
+      mesh:
+        primitive: torus
+        radius: 17
+        inner_radius: 0.7
+        segments: 42
+        rings: 14
+        material:
+          pattern: solid
+          color: '#ff5c73'
+          emissive: '#ff2442'
+          emissive_strength: 0.5
+          opacity: 0.75
+          double_sided: true
+      animations:
+      - property: rotation.z
+        from: 0
+        to: 360
+        start: 0s
+        duration: 10s
+        easing: linear
+        repeat: infinite
+  - id: title
+    order: 1
+    objects:
+    - id: ft
+      type: text
+      text: EVERYTHING IN ONE FILE
+      anchor: center
+      position:
+      - 640.0
+      - 64.0
+      style:
+        font_size: 45.33
+        color: '#f8fafc'
+        align: center
+        letter_spacing: 2.67
+      animations:
+      - preset: slide-in-down
+        start: 0.05s
+        duration: 0.5s
+        amount: 26.67
+        easing: ease-out
+  - id: cards
+    order: 2
+    objects:
+    - id: c1
+      type: rounded-rect
+      position:
+      - 73.33
+      - 120.0
+      size:
+      - 540.0
+      - 253.33
+      corner_radius: 16.0
+      opacity: 0.93
+      style:
+        fill: '#100308'
+        stroke: '#ff2442'
+        stroke_width: 2.0
+      animations:
+      - preset: slide-in-left
+        start: 0.4s
+        duration: 0.55s
+        amount: 93.33
+        easing: ease-out
+    - id: c1t
+      type: text
+      text: MOTION GRAPHICS
+      position:
+      - 106.67
+      - 280.0
+      style:
+        font_size: 32.0
+        color: '#f8fafc'
+        letter_spacing: 1.33
+      animations:
+      - preset: slide-in-left
+        start: 0.55s
+        duration: 0.5s
+        amount: 53.33
+        easing: ease-out
+    - id: c1s
+      type: text
+      text: shapes / gradients / paths / blends
+      position:
+      - 108.0
+      - 328.0
+      style:
+        font_size: 17.33
+        color: '#ff5c73'
+        letter_spacing: 0.67
+      animations:
+      - preset: fade-in
+        start: 0.7s
+        duration: 0.5s
+    - id: c1shape1
+      type: circle
+      anchor: center
+      position:
+      - 153.33
+      - 186.67
+      size:
+      - 80.0
+      - 80.0
+      style:
+        fill: '#ff2442'
+      animations:
+      - property: rotation
+        from: 0
+        to: 360
+        start: 0s
+        duration: 4s
+        easing: linear
+        repeat: infinite
+    - id: c1shape2
+      type: star
+      anchor: center
+      pivot: center
+      position:
+      - 253.33
+      - 180.0
+      size:
+      - 80.0
+      - 80.0
+      star_points: 5
+      inner_radius: 0.45
+      style:
+        fill: '#ff5c73'
+        stroke: '#ffd6dc'
+        stroke_width: 1.33
+      animations:
+      - preset: spin
+        start: 0s
+        duration: 5s
+        amount: 360
+        repeat: infinite
+    - id: c1shape3
+      type: rounded-rect
+      position:
+      - 320.0
+      - 146.67
+      size:
+      - 100.0
+      - 73.33
+      corner_radius: 18.67
+      style:
+        gradient:
+          type: linear
+          from:
+          - 0.0
+          - 0.0
+          to:
+          - 100.0
+          - 73.33
+          stops:
+          - offset: 0.0
+            color: '#ff2442'
+          - offset: 1.0
+            color: '#5c0a18'
+      animations:
+      - preset: pulse
+        start: 0.6s
+        duration: 1.2s
+        amount: 1.08
+        yoyo: true
+        repeat: infinite
+    - id: c2
+      type: rounded-rect
+      position:
+      - 666.67
+      - 120.0
+      size:
+      - 540.0
+      - 253.33
+      corner_radius: 16.0
+      opacity: 0.93
+      style:
+        fill: '#100308'
+        stroke: '#ff2442'
+        stroke_width: 2.0
+      animations:
+      - preset: slide-in-right
+        start: 0.8s
+        duration: 0.55s
+        amount: 93.33
+        easing: ease-out
+    - id: c2t
+      type: text
+      text: KINETIC TEXT + VFX
+      position:
+      - 700.0
+      - 280.0
+      style:
+        font_size: 32.0
+        color: '#f8fafc'
+        letter_spacing: 1.33
+      animations:
+      - preset: slide-in-right
+        start: 0.95s
+        duration: 0.5s
+        amount: 53.33
+        easing: ease-out
+    - id: c2s
+      type: text
+      text: reveals / warp / grain / chromatic
+      position:
+      - 701.33
+      - 328.0
+      style:
+        font_size: 17.33
+        color: '#ff5c73'
+        letter_spacing: 0.67
+      animations:
+      - preset: fade-in
+        start: 1.1s
+        duration: 0.5s
+    - id: c2reveal
+      type: text
+      text: REVEAL
+      position:
+      - 720.0
+      - 166.67
+      style:
+        font_size: 58.67
+        color: '#ff2442'
+        letter_spacing: 4.0
+      text_reveal:
+        mode: characters
+        start: 1.2s
+        duration: 2.2s
+      animations:
+      - preset: pulse
+        start: 2.6s
+        duration: 2s
+        amount: 1.06
+        yoyo: true
+        repeat: infinite
+    - id: c3
+      type: rounded-rect
+      position:
+      - 73.33
+      - 426.67
+      size:
+      - 540.0
+      - 226.67
+      corner_radius: 16.0
+      opacity: 0.93
+      style:
+        fill: '#100308'
+        stroke: '#ff2442'
+        stroke_width: 2.0
+      animations:
+      - preset: slide-in-left
+        start: 1.6s
+        duration: 0.55s
+        amount: 93.33
+        easing: ease-out
+    - id: c3t
+      type: text
+      text: TIMELINES + CAMERA
+      position:
+      - 106.67
+      - 566.67
+      style:
+        font_size: 32.0
+        color: '#f8fafc'
+        letter_spacing: 1.33
+      animations:
+      - preset: slide-in-left
+        start: 1.75s
+        duration: 0.5s
+        amount: 53.33
+        easing: ease-out
+    - id: c3s
+      type: text
+      text: cuts / loops / zooms / keyframes
+      position:
+      - 108.0
+      - 612.0
+      style:
+        font_size: 17.33
+        color: '#ff5c73'
+        letter_spacing: 0.67
+      animations:
+      - preset: fade-in
+        start: 1.9s
+        duration: 0.5s
+    - id: strip1
+      type: rect
+      position:
+      - 133.33
+      - 460.0
+      size:
+      - 173.33
+      - 17.33
+      style:
+        fill: '#ff2442'
+      animations:
+      - property: width
+        from: 0.0
+        to: 173.33
+        start: 2.0s
+        duration: 0.7s
+        easing: ease-out
+    - id: strip2
+      type: rect
+      position:
+      - 133.33
+      - 488.0
+      size:
+      - 280.0
+      - 17.33
+      style:
+        fill: '#7f1d2d'
+      animations:
+      - property: width
+        from: 0.0
+        to: 280.0
+        start: 2.2s
+        duration: 0.7s
+        easing: ease-out
+    - id: strip3
+      type: rect
+      position:
+      - 133.33
+      - 516.0
+      size:
+      - 120.0
+      - 17.33
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: width
+        from: 0.0
+        to: 120.0
+        start: 2.4s
+        duration: 0.7s
+        easing: ease-out
+    - id: c4
+      type: rounded-rect
+      position:
+      - 666.67
+      - 426.67
+      size:
+      - 540.0
+      - 226.67
+      corner_radius: 16.0
+      opacity: 0.93
+      style:
+        fill: '#100308'
+        stroke: '#ff2442'
+        stroke_width: 2.0
+      animations:
+      - preset: slide-in-right
+        start: 2.2s
+        duration: 0.55s
+        amount: 93.33
+        easing: ease-out
+    - id: c4t
+      type: text
+      text: NATIVE 3D
+      position:
+      - 700.0
+      - 566.67
+      style:
+        font_size: 32.0
+        color: '#f8fafc'
+        letter_spacing: 1.33
+      animations:
+      - preset: slide-in-right
+        start: 2.35s
+        duration: 0.5s
+        amount: 53.33
+        easing: ease-out
+    - id: c4s
+      type: text
+      text: meshes / materials / lights / bloom
+      position:
+      - 701.33
+      - 612.0
+      style:
+        font_size: 17.33
+        color: '#ff5c73'
+        letter_spacing: 0.67
+      animations:
+      - preset: fade-in
+        start: 2.5s
+        duration: 0.5s
+    - id: c4orb
+      type: circle
+      anchor: center
+      position:
+      - 1120.0
+      - 513.33
+      size:
+      - 62.67
+      - 62.67
+      style:
+        gradient:
+          type: radial
+          center:
+          - 38%
+          - 34%
+          radius: 65%
+          stops:
+          - offset: 0.0
+            color: '#ffe4e8'
+          - offset: 0.4
+            color: '#ff2442'
+          - offset: 1.0
+            color: '#3a0714'
+      animations:
+      - preset: pulse
+        start: 2.6s
+        duration: 1.4s
+        amount: 1.09
+        yoyo: true
+        repeat: infinite
+- id: agents
+  duration: 5.25s
+  background: '#080104'
+  camera:
+    zoom: 1.0
+    animate:
+    - property: camera.zoom
+      from: 1.0
+      to: 1.04
+      start: 0s
+      duration: 5.25s
+      easing: ease-in-out
+  effects:
+  - type: vignette
+    amount: 0.34
+    radius: 0.48
+    softness: 0.5
+  layers:
+  - id: bg
+    objects:
+    - id: glow
+      type: circle
+      anchor: center
+      position:
+      - 640.0
+      - 413.33
+      size:
+      - 760
+      - 520
+      blend_mode: screen
+      opacity: 0.5
+      style:
+        gradient:
+          type: radial
+          center:
+          - 50%
+          - 50%
+          radius: 50%
+          stops:
+          - offset: 0.0
+            color: rgba(255,36,66,0.45)
+          - offset: 1.0
+            color: rgba(255,36,66,0.0)
+  - id: title
+    objects:
+    - id: at
+      type: text
+      text: BUILT FOR AI AGENTS
+      anchor: center
+      position:
+      - 640.0
+      - 78.67
+      style:
+        font_size: 50.67
+        color: '#f8fafc'
+        align: center
+        letter_spacing: 2.67
+      animations:
+      - preset: slide-in-down
+        start: 0.05s
+        duration: 0.5s
+        amount: 26.67
+        easing: ease-out
+    - id: asub
+      type: text
+      text: INSTALL THE MOTIONBLOOD SKILL
+      anchor: center
+      position:
+      - 640.0
+      - 124.0
+      style:
+        font_size: 18.67
+        color: '#ff5c73'
+        align: center
+        letter_spacing: 4.0
+      animations:
+      - preset: fade-in
+        start: 0.3s
+        duration: 0.5s
+  - id: terminal
+    objects:
+    - id: term
+      type: rounded-rect
+      position:
+      - 200.0
+      - 180.0
+      size:
+      - 880.0
+      - 240.0
+      corner_radius: 17.33
+      style:
+        fill: '#13040a'
+        stroke: '#ff2442'
+        stroke_width: 2.0
+        strokes:
+        - color: '#3a0714'
+          width: 6.67
+      animations:
+      - preset: pop-in
+        start: 0.3s
+        duration: 0.55s
+        easing: ease-out-back
+    - id: dots1
+      type: circle
+      position:
+      - 233.33
+      - 206.67
+      size:
+      - 13.33
+      - 13.33
+      style:
+        fill: '#ff2442'
+      animations:
+      - preset: fade-in
+        start: 0.5s
+        duration: 0.3s
+    - id: dots2
+      type: circle
+      position:
+      - 258.67
+      - 206.67
+      size:
+      - 13.33
+      - 13.33
+      style:
+        fill: '#ff5c73'
+      animations:
+      - preset: fade-in
+        start: 0.55s
+        duration: 0.3s
+    - id: dots3
+      type: circle
+      position:
+      - 284.0
+      - 206.67
+      size:
+      - 13.33
+      - 13.33
+      style:
+        fill: '#7f1d2d'
+      animations:
+      - preset: fade-in
+        start: 0.6s
+        duration: 0.3s
+    - id: cmd1
+      type: text
+      text: $ git clone https://github.com/sabine33/motionblood-video
+      position:
+      - 240.0
+      - 260.0
+      style:
+        font_size: 24.0
+        color: '#ffd6dc'
+        letter_spacing: 0.67
+      text_reveal:
+        mode: characters
+        start: 0.8s
+        duration: 1.3s
+    - id: cmd2
+      type: text
+      text: $ npx skills add sabine33/motionblood-video
+      position:
+      - 240.0
+      - 326.67
+      style:
+        font_size: 24.0
+        color: '#ff5c73'
+        letter_spacing: 0.67
+      text_reveal:
+        mode: characters
+        start: 2.0s
+        duration: 1.1s
+    - id: scan
+      type: rect
+      position:
+      - 212.0
+      - 240.0
+      size:
+      - 856.0
+      - 2.67
+      opacity: 0.7
+      style:
+        fill: '#ff2442'
+      animations:
+      - property: y
+        from: 240.0
+        to: 393.33
+        start: 0.7s
+        duration: 1.8s
+        easing: linear
+        yoyo: true
+        repeat: infinite
+  - id: flow
+    objects:
+    - id: node1
+      type: rounded-rect
+      position:
+      - 173.33
+      - 486.67
+      size:
+      - 253.33
+      - 80.0
+      corner_radius: 40.0
+      style:
+        fill: '#120308'
+        stroke: '#ff2442'
+        stroke_width: 2.0
+      animations:
+      - preset: slide-in-left
+        start: 1.0s
+        duration: 0.5s
+        amount: 66.67
+        easing: ease-out
+    - id: node1t
+      type: text
+      text: PLAIN ENGLISH
+      anchor: center
+      position:
+      - 300.0
+      - 526.67
+      style:
+        font_size: 24.0
+        color: '#f8fafc'
+        align: center
+        letter_spacing: 2.0
+      animations:
+      - preset: fade-in
+        start: 1.3s
+        duration: 0.4s
+    - id: node2
+      type: rounded-rect
+      position:
+      - 513.33
+      - 486.67
+      size:
+      - 253.33
+      - 80.0
+      corner_radius: 40.0
+      style:
+        fill: '#ff2442'
+      animations:
+      - preset: pop-in
+        start: 1.7s
+        duration: 0.5s
+        easing: ease-out-back
+    - id: node2t
+      type: text
+      text: SKILL + YAML
+      anchor: center
+      position:
+      - 640.0
+      - 526.67
+      style:
+        font_size: 24.0
+        color: '#0b0205'
+        align: center
+        letter_spacing: 2.0
+      animations:
+      - preset: fade-in
+        start: 2.0s
+        duration: 0.4s
+    - id: node3
+      type: rounded-rect
+      position:
+      - 853.33
+      - 486.67
+      size:
+      - 253.33
+      - 80.0
+      corner_radius: 40.0
+      style:
+        fill: '#120308'
+        stroke: '#ff5c73'
+        stroke_width: 2.0
+      animations:
+      - preset: slide-in-right
+        start: 2.4s
+        duration: 0.5s
+        amount: 66.67
+        easing: ease-out
+    - id: node3t
+      type: text
+      text: FINAL MP4
+      anchor: center
+      position:
+      - 980.0
+      - 526.67
+      style:
+        font_size: 24.0
+        color: '#ff5c73'
+        align: center
+        letter_spacing: 2.0
+      animations:
+      - preset: fade-in
+        start: 2.7s
+        duration: 0.4s
+    - id: arr1
+      type: text
+      text: ->
+      anchor: center
+      position:
+      - 443.33
+      - 526.67
+      style:
+        font_size: 34.67
+        color: '#ff2442'
+        align: center
+      animations:
+      - preset: fade-in
+        start: 1.5s
+        duration: 0.4s
+      - preset: pulse
+        start: 1.9s
+        duration: 1s
+        amount: 1.18
+        yoyo: true
+        repeat: infinite
+    - id: arr2
+      type: text
+      text: ->
+      anchor: center
+      position:
+      - 783.33
+      - 526.67
+      style:
+        font_size: 34.67
+        color: '#ff2442'
+        align: center
+      animations:
+      - preset: fade-in
+        start: 2.2s
+        duration: 0.4s
+      - preset: pulse
+        start: 2.6s
+        duration: 1s
+        amount: 1.18
+        yoyo: true
+        repeat: infinite
+    - id: tag
+      type: text
+      text: "ANY AI CODING AGENT  \xB7  MOTIONBLOOD SKILL  \xB7  DETERMINISTIC RENDER"
+      anchor: center
+      position:
+      - 640.0
+      - 633.33
+      style:
+        font_size: 16.0
+        color: '#7f1d2d'
+        align: center
+        letter_spacing: 2.67
+      animations:
+      - preset: fade-in
+        start: 2.9s
+        duration: 0.5s
+- id: cta
+  duration: 7.5s
+  background: '#0a0103'
+  camera:
+    zoom: 1.0
+    animate:
+    - property: camera.zoom
+      from: 1.0
+      to: 1.05
+      start: 0s
+      duration: 7.5s
+      easing: ease-in-out
+  effects:
+  - type: vignette
+    amount: 0.36
+    radius: 0.5
+    softness: 0.5
+  layers:
+  - id: bg
+    objects:
+    - id: orb_glow
+      type: circle
+      anchor: center
+      position:
+      - 640.0
+      - 266.67
+      size:
+      - 620
+      - 620
+      blend_mode: screen
+      style:
+        gradient:
+          type: radial
+          center:
+          - 50%
+          - 50%
+          radius: 50%
+          stops:
+          - offset: 0.0
+            color: rgba(255,36,66,0.8)
+          - offset: 0.5
+            color: rgba(255,36,66,0.2)
+          - offset: 1.0
+            color: rgba(255,36,66,0.0)
+      animations:
+      - preset: pulse
+        start: 0s
+        duration: 2.4s
+        amount: 1.1
+        yoyo: true
+        repeat: infinite
+    - id: ring
+      type: circle
+      anchor: center
+      pivot: center
+      position:
+      - 640.0
+      - 266.67
+      size:
+      - 373.33
+      - 373.33
+      style:
+        stroke: '#ff2442'
+        stroke_width: 4.0
+        dash:
+        - 22.67
+        - 16.0
+        cap: round
+      animations:
+      - property: rotation
+        from: 0
+        to: 360
+        start: 0s
+        duration: 10s
+        easing: linear
+        repeat: infinite
+    - id: ring2
+      type: circle
+      anchor: center
+      pivot: center
+      position:
+      - 640.0
+      - 266.67
+      size:
+      - 506.67
+      - 506.67
+      style:
+        stroke: rgba(255,92,115,0.35)
+        stroke_width: 2.0
+      animations:
+      - property: rotation
+        from: 360
+        to: 0
+        start: 0s
+        duration: 14s
+        easing: linear
+        repeat: infinite
+  - id: particles
+    objects:
+    - id: cp0
+      type: circle
+      anchor: center
+      position:
+      - 530.0
+      - 420.0
+      size:
+      - 6.67
+      - 6.67
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 530 + 17.33*sin(time*1.21 + 4.0)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: 420 + 19.33*cos(time*0.97 + 4.0)
+    - id: cp1
+      type: circle
+      anchor: center
+      position:
+      - 782.67
+      - -32.0
+      size:
+      - 5.33
+      - 5.33
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 782.67 + 10*sin(time*1.09 + 1.26)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: -32 + 10*cos(time*0.87 + 1.26)
+    - id: cp2
+      type: circle
+      anchor: center
+      position:
+      - 704.0
+      - 30.67
+      size:
+      - 5.33
+      - 5.33
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 704 + 28*sin(time*1.56 + 4.35)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: 30.67 + 24*cos(time*1.25 + 4.35)
+    - id: cp3
+      type: circle
+      anchor: center
+      position:
+      - 854.67
+      - 217.33
+      size:
+      - 5.33
+      - 5.33
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 854.67 + 23.33*sin(time*1.07 + 0.64)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: 217.33 + 18*cos(time*0.86 + 0.64)
+    - id: cp4
+      type: circle
+      anchor: center
+      position:
+      - 220.67
+      - 326.0
+      size:
+      - 4.0
+      - 4.0
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 220.67 + 12.67*sin(time*1.25 + 3.01)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: 326 + 14*cos(time*1.0 + 3.01)
+    - id: cp5
+      type: circle
+      anchor: center
+      position:
+      - 941.33
+      - 88.0
+      size:
+      - 5.33
+      - 5.33
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 941.33 + 23.33*sin(time*0.78 + 3.0)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: 88 + 12.67*cos(time*0.62 + 3.0)
+    - id: cp6
+      type: circle
+      anchor: center
+      position:
+      - 771.33
+      - -116.67
+      size:
+      - 9.33
+      - 9.33
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 771.33 + 12.67*sin(time*1.34 + 2.91)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: -116.67 + 16*cos(time*1.07 + 2.91)
+    - id: cp7
+      type: circle
+      anchor: center
+      position:
+      - 710.67
+      - 409.33
+      size:
+      - 5.33
+      - 5.33
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 710.67 + 15.33*sin(time*1.07 + 3.71)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: 409.33 + 35.33*cos(time*0.86 + 3.71)
+    - id: cp8
+      type: circle
+      anchor: center
+      position:
+      - 834.0
+      - -92.67
+      size:
+      - 6.67
+      - 6.67
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 834 + 10*sin(time*1.15 + 0.98)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: -92.67 + 9.33*cos(time*0.92 + 0.98)
+    - id: cp9
+      type: circle
+      anchor: center
+      position:
+      - 743.33
+      - -42.67
+      size:
+      - 4.0
+      - 4.0
+      style:
+        fill: '#ff5c73'
+      animations:
+      - property: x
+        start: 0s
+        duration: 999s
+        expression: 743.33 + 27.33*sin(time*1.53 + 3.31)
+      - property: y
+        start: 0s
+        duration: 999s
+        expression: -42.67 + 17.33*cos(time*1.22 + 3.31)
+  - id: copy
+    objects:
+    - id: logo_star
+      type: star
+      anchor: center
+      pivot: center
+      position:
+      - 640.0
+      - 120.0
+      size:
+      - 60.0
+      - 60.0
+      star_points: 6
+      inner_radius: 0.45
+      style:
+        fill: '#ff2442'
+        stroke: '#ffd6dc'
+        stroke_width: 1.33
+      animations:
+      - preset: pop-in
+        start: 0.15s
+        duration: 0.5s
+        easing: ease-out-back
+      - property: rotation
+        from: 0
+        to: 360
+        start: 0.15s
+        duration: 10s
+        easing: linear
+        repeat: infinite
+    - id: word_shadow
+      type: text
+      text: MOTIONBLOOD
+      anchor: center
+      position:
+      - 645.33
+      - 280.0
+      opacity: 0.55
+      style:
+        font_size: 101.33
+        color: '#7f1d2d'
+        align: center
+        letter_spacing: 2.67
+      animations:
+      - preset: slide-in-up
+        start: 0.2s
+        duration: 0.55s
+        amount: 33.33
+        easing: ease-out
+    - id: word
+      type: text
+      text: MOTIONBLOOD
+      anchor: center
+      position:
+      - 640.0
+      - 273.33
+      style:
+        font_size: 101.33
+        color: '#f8fafc'
+        align: center
+        letter_spacing: 2.67
+      animations:
+      - preset: slide-in-up
+        start: 0.2s
+        duration: 0.55s
+        amount: 33.33
+        easing: ease-out
+    - id: tagline
+      type: text
+      text: DECLARATIVE YAML. NATIVE BLOOD SPEED.
+      anchor: center
+      position:
+      - 640.0
+      - 363.33
+      style:
+        font_size: 29.33
+        color: '#ff5c73'
+        align: center
+        letter_spacing: 3.33
+      text_reveal:
+        mode: words
+        start: 0.9s
+        duration: 1.2s
+    - id: cmdbox
+      type: rounded-rect
+      position:
+      - 180.0
+      - 426.67
+      size:
+      - 920.0
+      - 56.0
+      corner_radius: 28.0
+      style:
+        fill: '#120308'
+        stroke: '#ff2442'
+        stroke_width: 2.0
+      animations:
+      - preset: pop-in
+        start: 1.5s
+        duration: 0.45s
+        easing: ease-out-back
+    - id: cmd
+      type: text
+      text: motionblood render intro.yaml --mp4
+      anchor: center
+      position:
+      - 640.0
+      - 454.67
+      style:
+        font_size: 22.67
+        color: '#ffd6dc'
+        align: center
+        letter_spacing: 0.67
+      animations:
+      - preset: fade-in
+        start: 1.7s
+        duration: 0.5s
+    - id: url
+      type: text
+      text: github.com/sabine33/MotionBlood
+      anchor: center
+      position:
+      - 640.0
+      - 526.67
+      style:
+        font_size: 30.67
+        color: '#ff2442'
+        align: center
+        letter_spacing: 2.0
+      animations:
+      - preset: slide-in-up
+        start: 2.3s
+        duration: 0.6s
+        amount: 20.0
+        easing: ease-out
+      - preset: pulse
+        start: 3.0s
+        duration: 1.4s
+        amount: 1.04
+        yoyo: true
+        repeat: infinite
+    - id: meta
+      type: text
+      text: "v1.0.0  \xB7  MIT  \xB7  2D + NATIVE 3D  \xB7  AI-AGENT SKILL"
+      anchor: center
+      position:
+      - 640.0
+      - 586.67
+      style:
+        font_size: 17.33
+        color: '#b0616e'
+        align: center
+        letter_spacing: 3.33
+      animations:
+      - preset: fade-in
+        start: 2.9s
+        duration: 0.6s
+  - id: fade
+    objects:
+    - id: blackout
+      type: rect
+      position:
+      - 0.0
+      - 0.0
+      size:
+      - 1280.0
+      - 720.0
+      opacity: 0
+      style:
+        fill: '#0b0205'
+      animations:
+      - property: opacity
+        from: 0
+        to: 1
+        start: 6.9s
+        duration: 0.6s
+        easing: ease-in
+- id: main
+  duration: 3s
+  layers:
+  - id: stage
+    objects:
+    - id: label
+      type: text
+      text: MOTIONBLOOD
+      anchor: center
+      position:
+      - 640.0
+      - 360.0
+      style:
+        font_size: 66.67
+        color: '#ff2442'
+        align: center
+        letter_spacing: 4.0
+      animations:
+      - preset: fade-in
+        start: 0s
+        duration: 0.5s
+  effects: []
+timelines:
+- id: film
+  duration: 30s
+  timebase: '30'
+  work_area:
+    start: 0s
+    end: 30s
+  tracks:
+  - id: picture
+    order: 0
+    clips:
+    - id: c1
+      composition: hook
+      start: 0s
+      duration: 4.0s
+    - id: c2
+      composition: what
+      start: 4.0s
+      duration: 6.45s
+    - id: c3
+      composition: features
+      start: 10.45s
+      duration: 6.8s
+    - id: c4
+      composition: agents
+      start: 17.25s
+      duration: 5.25s
+    - id: c5
+      composition: cta
+      start: 22.5s
+      duration: 7.5s

@@ -753,7 +753,7 @@ pub fn lint_findings(p: Project, diags: Vec<Diag>) -> Vec<Diag> needs { std.sys.
             for j in (i + 1u64)..tl.clips.len() {
                 let a = tl.clips.get_cloned(i) ?? Clip {}
                 let b = tl.clips.get_cloned(j) ?? Clip {}
-                if a.start < b.start + b.duration && b.start < a.start + a.duration {
+                if a.track == b.track && a.start < b.start + b.duration && b.start < a.start + a.duration {
                     out.push(Diag { sev: 0u64, code: "clip_overlap".clone(), msg: "timeline '${tl.id}' clips '${a.id}' and '${b.id}' overlap".clone() })
                 }
             }

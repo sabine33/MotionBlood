@@ -1,25 +1,35 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="MotionBlood — MotionScript video engine written in Blood" width="100%">
+<img src="docs/assets/banner.svg" alt="Motionblood — Declarative YAML Video-as-Code Engine Built on Blood" width="100%">
 
-# MotionBlood
+# Motionblood — Declarative YAML Video-as-Code Engine Built on Blood
 
-**Declarative MotionScript video engine written in [Blood](https://github.com/anomalyco/blood) — deterministic, GPU-free, with native 3D.**
+**Turn version-controlled YAML specs into deterministic MP4s at native Blood speed.**
 
-[![Release](https://img.shields.io/github/v/release/sabine33/MotionBlood?color=fb7185&label=release)](https://github.com/sabine33/MotionBlood/releases)
-[![CI](https://github.com/sabine33/MotionBlood/actions/workflows/ci.yml/badge.svg)](https://github.com/sabine33/MotionBlood/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-38bdf8.svg)](LICENSE)
-[![Schema](https://img.shields.io/badge/schema-motionblood%2Fv1-38bdf8.svg)](#compatibility)
-[![Blood](https://img.shields.io/badge/Blood-0.0.25%2B-fb7185.svg)](https://github.com/anomalyco/blood)
+[![Release](https://img.shields.io/github/v/release/sabine33/MotionBlood?color=ff2442&label=release)](https://github.com/sabine33/MotionBlood/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/sabine33/MotionBlood/ci.yml?branch=main&color=ff2442)](https://github.com/sabine33/MotionBlood/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-ff2442.svg)](LICENSE)
+[![Schema](https://img.shields.io/badge/schema-motionblood%2Fv1-ff2442.svg)](#schema--compatibility)
+[![Blood](https://img.shields.io/badge/Blood-0.0.25%2B-ff5c73.svg)](https://github.com/anomalyco/blood)
+[![AI Agent Skill](https://img.shields.io/badge/AI%20agent%20skill-motionblood--video-ff2442.svg)](https://github.com/sabine33/motionblood-video)
+
+### ▶ [Watch the 30-second intro film](examples/intro/intro.mp4)
+
+<a href="examples/intro/intro.mp4"><img src="docs/assets/intro-poster.jpg" alt="MotionBlood 30-second intro film — play video" width="86%"></a>
+
+<sub>30s · horizontal 1280×720 · authored in one YAML file · rendered by MotionBlood itself · Speechify voiceover + original SFX/VFX</sub>
 
 </div>
 
-MotionBlood is a **single-binary, deterministic video renderer** driven by one
-declarative YAML file (`schema: motionblood/v1`). Written entirely in
-[Blood](https://github.com/anomalyco/blood): no GPU, no browser, no Node, no
-imperative draw code. Compile a project to typed IR, evaluate it at any
-timestamp, and rasterize 2D layers, effects, timelines and a z-buffered native
-3D pass on the CPU.
+---
+
+**MotionBlood** is a **declarative YAML video-as-code engine built on
+[Blood](https://github.com/anomalyco/blood)**. It turns version-controlled
+YAML specs into deterministic PNG frames, MP4s and a native CPU 3D pass — no
+GPU, no browser, no Node, no imperative draw code. Compile one `video.yaml`
+(`schema: motionblood/v1`) to typed IR, evaluate it at any timestamp, and
+rasterize 2D layers, kinetic text, VFX, timelines, camera moves and a
+z-buffered native 3D scene in milliseconds on plain CPUs.
 
 ```console
 $ motionblood check examples/demo/video.yaml
@@ -31,33 +41,41 @@ wrote out/final.mp4
 
 ## Why MotionBlood?
 
-- **One file → complete film.** Text, shapes, gradients, patterns, SVG paths,
-  images, sprites, components, animations, expressions, effects, timelines,
-  camera and 3D meshes/lights all live in one reviewable YAML document.
+- **Video-as-code.** Text, shapes, gradients, patterns, SVG paths, images,
+  sprites, components, animations, expressions, VFX, timelines, camera and 3D
+  meshes/lights all live in one reviewable, version-controlled YAML file.
 - **Deterministic by construction.** Identical input produces identical frames
   at every timestamp; no wall-clock state, no GPU variance.
-- **Production speed on plain CPUs.** Scanline span rasterization, prebaked
+- **Native Blood speed on plain CPUs.** Scanline span rasterization, prebaked
   camera matrices, LUT vignette, prefix-sum blur and cached image decode deliver
   ~10–22 ms/frame at 640×360 on a 2-core VM.
 - **Real 3D behind 2D.** Perspective camera, procedural primitives, materials
   (sun/earth/mars/bands/rings/rock/floor), point/directional/ambient lights,
   space sky, threshold bloom and filmic tonemapping.
-- **Agent-ready.** Ships a complete [MotionBlood video skill](skills/motionblood-video/SKILL.md)
-  with workflow, cheatsheet, cookbook, troubleshooting, 3D guide and full-schema
-  sample.
-- **MotionScript-native.** One schema (`motionblood/v1`) across 2D, effects,
-  timelines, camera and native 3D, with strict validation and actionable
-  diagnostics.
+- **Built for AI agents.** Ships a complete installable
+  [MotionBlood agent skill](https://github.com/sabine33/motionblood-video)
+  (`motionblood-video`, auto-synced from `skills/motionblood-video`) with
+  workflow, cheatsheet, cookbook, troubleshooting, 3D guide and full-schema sample.
+- **One schema, strict diagnostics.** `motionblood/v1` across 2D, VFX,
+  timelines, camera and native 3D, with strict validation, permissive mode and
+  actionable `E###` / `MB###` diagnostics.
 
 ## Showcase
 
-<table>
+Four original 8-second 2D design films, each a single YAML file with a
+synthesized score, plus the 10-second native CPU 3D **Solar System** film.
+
+<table width="100%">
   <tr>
-    <td width="50%" align="center"><img src="docs/assets/full-schema.png" alt="MotionBlood full-schema 2D sample" width="100%"><br><sub><b>Full supported 2D schema</b> — gradients, patterns, components, paths, text reveal, effects</sub></td>
-    <td width="50%" align="center"><img src="docs/assets/native-3d.png" alt="MotionBlood native 3D orrery" width="100%"><br><sub><b>Native 3D pass</b> — procedural sun, earth, moon, rings, lights, sky and bloom</sub></td>
+    <td width="50%" align="center"><img src="docs/assets/showcase-lumen.jpg" alt="Lumen — gradient silk ribbons, glowing eclipse orb and serif typography" width="100%"><br><sub><b>Lumen</b> — gradient light, blend modes &amp; serif type</sub></td>
+    <td width="50%" align="center"><img src="docs/assets/showcase-orbital.jpg" alt="Orbital — procedural space flyby with ringed gas giant, moon and comet" width="100%"><br><sub><b>Orbital</b> — a procedural space flyby</sub></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="docs/assets/demo.png" alt="MotionBlood demo frame" width="66%"><br><sub><b>Demo project</b> — camera zoom, gradient orb, expression orbit, animated star, bitmap-font text reveal, vignette + grain</sub></td>
+    <td width="50%" align="center"><img src="docs/assets/showcase-afterglow.jpg" alt="Afterglow — synthwave sunset drive with striped sun, palms, grid and sports car" width="100%"><br><sub><b>Afterglow</b> — outrun sun, scrolling grid &amp; vector car</sub></td>
+    <td width="50%" align="center"><img src="docs/assets/showcase-wander.jpg" alt="Wander — paper-cut travel postcard with mountains, balloon and paper plane" width="100%"><br><sub><b>Wander</b> — a paper-cut parallax postcard</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/assets/showcase-solar-system.jpg" alt="The Solar System — native 3D orrery" width="72%"><br><sub><b>The Solar System</b> — native CPU 3D: procedural planets, point-light Sun, rings, starfield, bloom</sub></td>
   </tr>
 </table>
 
@@ -97,7 +115,7 @@ project:
     duration: 4s
     background: "#0b1020"
     color:
-      palette: {ink: "#f8fafc", sky: "#38bdf8"}
+      palette: {ink: "#f8fafc", red: "#ff2442", pink: "#ffd6dc"}
 compositions:
   - id: main
     camera:
@@ -115,8 +133,8 @@ compositions:
               gradient:
                 type: radial
                 stops:
-                  - {offset: 0.0, color: "#fbbf24"}
-                  - {offset: 1.0, color: "#fb7185"}
+                  - {offset: 0.0, color: "#ff5c73"}
+                  - {offset: 1.0, color: "#ff2442"}
             animations:
               - {property: y, from: 360, to: 300, start: 0s, duration: 4s, easing: ease-in-out, yoyo: true, repeat: infinite}
           - id: title
@@ -125,7 +143,7 @@ compositions:
             anchor: center
             position: [640, 560]
             text_reveal: {mode: characters, start: 0.3s, duration: 1.2s}
-            style: {font_size: 42, color: "$ink", align: center, letter_spacing: 2}
+            style: {font_size: 42, color: "$red", align: center, letter_spacing: 2}
 ```
 
 ```bash
@@ -177,8 +195,14 @@ motionblood docs     [schema|objects|effects|expressions|variables|camera|3d|lin
 ## Full AI-agent skill
 
 The complete skill lives at [`skills/motionblood-video/`](skills/motionblood-video/SKILL.md)
-and is also installed into `.agents/skills/motionblood-video` for local agent
-discovery.
+and is auto-synced to the public installable repo
+[**sabine33/motionblood-video**](https://github.com/sabine33/motionblood-video)
+for AI agents (OpenCode, Claude Code, Codex, Cursor, Gemini CLI). Install in
+one command:
+
+```bash
+npx skills add sabine33/motionblood-video
+```
 
 | File | What it covers |
 | --- | --- |
@@ -193,13 +217,19 @@ discovery.
 
 | Path | Shows |
 | --- | --- |
-| [`examples/demo/`](examples/demo/video.yaml) | camera zoom, gradients, star, expression orbit, text reveal, vignette + grain |
-| [`examples/timeline/`](examples/timeline/video.yaml) | two compositions cut on a timeline with `work_area` |
+| [`examples/intro/`](examples/intro/video.yaml) | 30s launch film rendered with MotionBlood: 5 scenes, 3D, VFX, Speechify voiceover + generated SFX |
+| [`examples/showcase/lumen/`](examples/showcase/lumen/video.yaml) | 8s light & motion film — gradient ribbons, eclipse orb, serif reveals |
+| [`examples/showcase/orbital/`](examples/showcase/orbital/video.yaml) | 8s procedural space flyby — nebula, gas giant, moons, comet |
+| [`examples/showcase/afterglow/`](examples/showcase/afterglow/video.yaml) | 8s synthwave sunset — striped sun, palms, scrolling grid, vector car |
+| [`examples/showcase/wander/`](examples/showcase/wander/video.yaml) | 8s paper-cut postcard — parallax valley, balloon, birds, paper plane |
+| [`examples/3d-solar-system/`](examples/3d-solar-system/video.yaml) | native CPU 3D solar system with four compositions |
+| [`examples/graphics-typography/`](examples/graphics-typography/video.yaml) | vector shapes, gradients, patterns, SVG, morphing, rich typography |
 | [`examples/full-schema/`](examples/full-schema/video.yaml) | full supported 2D schema + components + variables + assets + 3D composition + timeline |
 | [`examples/native-3d/`](examples/native-3d/video.yaml) | self-contained native 3D orrery: sun, earth, moon, rings, floor, sky, bloom, lights |
+| [`examples/demo/`](examples/demo/video.yaml) | camera zoom, gradients, star, expression orbit, text reveal, vignette + grain |
+| [`examples/timeline/`](examples/timeline/video.yaml) | two compositions cut on a timeline with `work_area` |
 | [`examples/solar-system/`](examples/solar-system/video.yaml) | 2D procedural solar system |
-| [`examples/walking-man/`](examples/walking-man/video.yaml) | FK-rigged procedural walk cycle with parallax |
-| [`examples/motu-patlu/`](examples/motu-patlu/video.yaml) · [`motu-patlu-3d/`](examples/motu-patlu-3d/video.yaml) | 2D and 3D character duo walks |
+| [`examples/walking-man/`](examples/walking-man/video.yaml) · [`examples/motu-patlu/`](examples/motu-patlu/video.yaml) · [`motu-patlu-3d/`](examples/motu-patlu-3d/video.yaml) | rigged character walks (2D and 3D) |
 
 All bundled examples pass `motionblood check` and `motionblood lint --strict`.
 
@@ -296,6 +326,8 @@ and `motionblood check`/`lint` on examples before opening a PR.
 - Embedded font: public-domain `font8x8_basic` (Daniel Hepper; IBM-derived).
 - Language, standard library, `yaml`/`image` packages: [Blood](https://github.com/anomalyco/blood).
 - Engine, MotionScript schema `motionblood/v1`, examples and skill: MotionBlood contributors (MIT).
+
+**Topics:** `blood-lang` · `video-as-code` · `yaml` · `video-rendering` · `cli` · `motion-graphics` · `ai-agents` · `deterministic-video`
 
 Released under the [MIT License](LICENSE). See [`NOTICE.md`](NOTICE.md) for
 third-party attribution. **MotionBlood v1.0.0**

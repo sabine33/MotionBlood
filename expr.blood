@@ -344,16 +344,35 @@ pub fn psr_number(p: Psr) -> (Psr, f64, bool) {
     p = psr_skip(p)
     let start = p.pos
     let n = p.s.len()
+    let seen_digit = false
+    let seen_dot = false
+    let seen_exp = false
+    let exp_digit = false
     for _k in 0..n {
         if p.pos >= n { break }
         let b = p.s[p.pos]
-        if (b >= 48u8 && b <= 57u8) || b == 46u8 || b == 101u8 || b == 69u8 || b == 43u8 || b == 45u8 {
+        if b >= 48u8 && b <= 57u8 {
+            seen_digit = true
+            if seen_exp { exp_digit = true }
             p.pos = p.pos + 1u64
+        } else if b == 46u8 && !seen_dot && !seen_exp {
+            seen_dot = true
+            p.pos = p.pos + 1u64
+        } else if (b == 101u8 || b == 69u8) && seen_digit && !seen_exp {
+            seen_exp = true
+            p.pos = p.pos + 1u64
+        } else if (b == 43u8 || b == 45u8) && seen_exp && !exp_digit && p.pos > start {
+            let prev = p.s[p.pos - 1u64]
+            if prev == 101u8 || prev == 69u8 {
+                p.pos = p.pos + 1u64
+            } else {
+                break
+            }
         } else {
             break
         }
     }
-    if p.pos == start { return (p, 0.0, false) }
+    if p.pos == start || !seen_digit { return (p, 0.0, false) }
     let part = p.s.slice(start, p.pos)
     let text = try { std.text.from_utf8(part)? } catch { _ => return (p, 0.0, false) }
     let x = try { std.num.parse_f64(text)? } catch { _ => return (p, 0.0, false) }
@@ -1399,4 +1418,12 @@ test "tween and keyframes evaluate" {
     // hold at end with repeat 1
     let out2 = apply_one(st.clone(), st.clone(), a.clone(), 99.0, 30.0, 4.0, .Null)
     assert out2.pos.0 == 100.0
+}
+
+test "number parser handles no-space subtraction in call args" {
+    let env = base_env(1.0, 4.0, 30.0, 0.0, 0.0)
+    assert eval_expr("clamp(7.1-time, 0, 1)", env.clone()) == 1.0
+    assert eval_expr("clamp((7.1-time)/0.8, 0, 1)", env.clone()) == 1.0
+    assert eval_expr("clamp(1.5-0.25, 0, 1)", env.clone()) == 1.0
+    assert eval_expr("1e-2 + 0.5", env.clone()) == 0.51
 }

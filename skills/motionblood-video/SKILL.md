@@ -74,11 +74,19 @@ Bundled runnable examples in the repo (all pass `check` and `lint`):
 | `examples/solar-system/video.yaml` | 2D procedural solar system |
 | `examples/walking-man/video.yaml` | FK-rigged procedural walk cycle with parallax |
 | `examples/motu-patlu/video.yaml`, `examples/motu-patlu-3d/video.yaml` | character walks |
+| `examples/showcase/{lumen,orbital,afterglow,wander}/video.yaml` | four 8s design films (gradients, space flyby, synthwave grid, paper-cut parallax) |
+| `examples/3d-solar-system/video.yaml` | native 3D solar system with four compositions |
+| `examples/graphics-typography/video.yaml` | shapes, gradients, patterns, SVG, paths, rich typography |
+| `examples/intro/video.yaml` | 30s red launch film: 5 scenes on a timeline, 3D, VFX, voice/SFX pipeline |
 
-All bundled examples and `references/full-schema-example.yaml` pass `check`
-and `lint --strict`; unsupported characters/physics/`audio_react` (and unknown
-mesh primitives) emit warnings and are skipped while supported 2D/3D content
-still renders.
+All bundled examples (including showcase films) and
+`references/full-schema-example.yaml` pass `check` and `lint --strict`;
+unsupported characters/physics/`audio_react` (and unknown mesh primitives)
+emit warnings and are skipped while supported 2D/3D content still renders.
+
+The skill is also published as an installable skill repo:
+`npx skills add sabine33/motionblood-video`
+(https://github.com/sabine33/motionblood-video).
 
 ---
 

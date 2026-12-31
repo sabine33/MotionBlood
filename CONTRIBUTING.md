@@ -22,7 +22,7 @@ blood build -o motionblood
 ```bash
 blood test
 blood build -o motionblood
-for f in examples/*/video.yaml skills/motionblood-video/references/full-schema-example.yaml; do
+for f in examples/*/video.yaml examples/showcase/*/video.yaml skills/motionblood-video/references/full-schema-example.yaml; do
   ./motionblood check "$f" && ./motionblood lint "$f" --strict
 done
 ```
