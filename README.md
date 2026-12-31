@@ -380,15 +380,17 @@ Issues and focused pull requests are welcome — see
 [`CONTRIBUTING.md`](CONTRIBUTING.md). Run `blood test`, `blood build -o motionblood`,
 and `motionblood check`/`lint` on examples before opening a PR.
 
-## Author
+## Author & contributors
 
-MotionBlood is created and maintained by **Sabin Khanal** ([@sabine33](https://github.com/sabine33)).
+MotionBlood is created and maintained by **Sabin Khanal**
+([@sabine33](https://github.com/sabine33), [sabin.khanal.33@gmail.com](mailto:sabin.khanal.33@gmail.com)).
+See [`CONTRIBUTORS.md`](CONTRIBUTORS.md) for the contributor list.
 
 ## Credits & license
 
 - Embedded default font: **Hack** (MIT License, Source Foundry Authors; subset of Hack Regular + Bold) — see [`licenses/Hack-LICENSE.md`](licenses/Hack-LICENSE.md).
 - Language, standard library, `yaml`/`image` packages: [Blood](https://github.com/anomalyco/blood).
-- Engine, MotionScript schema `motionblood/v1`, examples and skill: MotionBlood contributors (MIT).
+- Engine, MotionScript schema `motionblood/v1`, examples and skill: Sabin Khanal and MotionBlood contributors (MIT) — see [`CONTRIBUTORS.md`](CONTRIBUTORS.md).
 
 **Topics:** `blood-lang` · `video-as-code` · `yaml` · `video-rendering` · `cli` · `motion-graphics` · `ai-agents` · `deterministic-video`
 

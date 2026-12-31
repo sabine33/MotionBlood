@@ -3,6 +3,9 @@
 Thanks for helping improve MotionBlood! This repository contains the
 MotionBlood engine (CLI: `motionblood`) written in Blood.
 
+- **Creator & maintainer:** Sabin Khanal — [sabin.khanal.33@gmail.com](mailto:sabin.khanal.33@gmail.com) · [@sabine33](https://github.com/sabine33)
+- **Contributors:** see [`CONTRIBUTORS.md`](CONTRIBUTORS.md) (add yourself in your PR).
+
 ## Development setup
 
 1. Install [Blood](https://github.com/anomalyco/blood) 0.0.25+

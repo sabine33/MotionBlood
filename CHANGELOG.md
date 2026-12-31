@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- Contributor attribution: added `CONTRIBUTORS.md` and credited Sabin Khanal
+  (`sabin.khanal.33@gmail.com`, [@sabine33](https://github.com/sabine33)) in
+  README/NOTICE/CONTRIBUTING; repository git identity now authors commits as
+  Sabin Khanal.
+
 ### Added
 - Native TrueType font engine (`font.blood`): pure-Blood parser/rasterizer for
   `.ttf` (`glyf` simple + compound glyphs, `cmap` 4/6/12, `hmtx`, optional
@@ -75,7 +81,7 @@ First production release of the MotionBlood engine (CLI: `motionblood`).
   showcase, tutorial routes, docs, sitemap, robots, JSON-LD, dynamic OG image
   and Vercel CI/CD.
 - Comparison table: MotionBlood vs HyperFrames vs Remotion.
-- Project author credited: Sabin Khanal.
+- Project author credited: Sabin Khanal <sabin.khanal.33@gmail.com>.
 - Vector typography pass for the 30s intro film (`examples/intro/vector_text.py`)
   using TTF outlines for clean display/body/code text.
 
