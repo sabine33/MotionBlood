@@ -4,6 +4,8 @@ namespace motionboood
 // command line. Verbs mirror `motionrust check|info|assets|frame|render|
 // snapshot|lint|doctor|docs`.
 
+pub const VERSION: str = "1.0.0"
+
 pub struct Cli {
     verb: str = ""
     project: str = ""
@@ -20,14 +22,43 @@ pub struct Cli {
     strict: bool = false
     permissive: bool = false
     json: bool = false
+    batch: str = ""
+    unknown: str = ""
     vars: Map<str, str> = Map.new()
 }
 
 pub fn is_verb(a: str) -> bool {
     match a {
-        "check" | "info" | "assets" | "frame" | "render" | "snapshot" | "lint" | "doctor" | "docs" | "preview" | "catalog" | "add" => true
+        "check" | "info" | "assets" | "frame" | "render" | "snapshot" | "lint" | "doctor" | "docs" | "preview" | "catalog" | "add" | "keyframes" => true
         _ => false,
     }
+}
+
+pub fn format_valid(f: str) -> bool {
+    f == "png" || f == "ppm" || f == "jpg" || f == "jpeg"
+}
+
+pub fn format_ext(f: str) -> str {
+    if f == "ppm" { "ppm".clone() } else if f == "jpg" || f == "jpeg" { "jpg".clone() } else { "png".clone() }
+}
+
+pub fn validation_mode(c: Cli) -> str {
+    if c.strict && !c.permissive { return "strict".clone() }
+    if c.permissive && !c.strict { return "permissive".clone() }
+    "".clone()
+}
+
+pub fn target_error(p: Project, c: Cli) -> str {
+    if c.composition.len() > 0u64 && c.timeline.len() > 0u64 {
+        return "--composition and --timeline are mutually exclusive".clone()
+    }
+    if c.timeline.len() > 0u64 && find_timeline(p.clone(), c.timeline.clone()) is .None {
+        return "unknown timeline '${c.timeline}'".clone()
+    }
+    if c.composition.len() > 0u64 && find_comp(p.clone(), c.composition.clone()) is .None {
+        return "unknown composition '${c.composition}'".clone()
+    }
+    "".clone()
 }
 
 pub fn parse_cli(args: Vec<str>) -> Cli {
@@ -119,10 +150,14 @@ pub fn parse_cli(args: Vec<str>) -> Cli {
             continue
         }
         if a == "--batch" && i < args.len() {
+            c.batch = args.get_cloned(i) ?? ""
             i = i + 1u64
             continue
         }
-        if a.starts_with("-") { continue }
+        if a.starts_with("-") {
+            if c.unknown.len() == 0u64 { c.unknown = a.clone() }
+            continue
+        }
         if c.project.len() == 0u64 && c.verb.len() > 0u64 {
             c.project = a.clone()
             continue
@@ -195,7 +230,9 @@ pub fn declared_vars(root: YVal) -> Map<str, str> {
 }
 
 /// Load + substitute variables + merge includes + compile.
-pub fn load_project(path: str, overrides: Map<str, str>) -> (Project, Vec<Diag>) needs { std.sys.Fs } {
+/// `validation_mode` is "" (use the file's `validation:` field), "strict", or
+/// "permissive" (CLI override via --strict / --permissive).
+pub fn load_project(path: str, overrides: Map<str, str>, validation_mode: str) -> (Project, Vec<Diag>) needs { std.sys.Fs } {
     let diags: Vec<Diag> = Vec.new()
     let text = read_text_file(path.clone())
     match text {
@@ -243,6 +280,9 @@ pub fn load_project(path: str, overrides: Map<str, str>) -> (Project, Vec<Diag>)
             root = merge_include(root.clone(), iroot.clone())
         }
     }
+    let root = if validation_mode.len() > 0u64 {
+        yset(root.clone(), "validation", .Str(validation_mode.clone()))
+    } else { root.clone() }
     let (proj, cdiags) = compile_project(root.clone(), base_dir.clone(), overrides.clone())
     for d in cdiags.clone() { diags.push(d.clone()) }
     (proj, diags)
@@ -330,33 +370,36 @@ pub fn color_hex(c: (u8, u8, u8, f64)) -> str {
 }
 
 pub fn usage_text() -> str {
-    let s = "MotionBoood 0.1.0 — MotionScript (motionrust/v1) YAML -> video, written in Blood\n"
+    let s = "MotionBoood ${VERSION} — MotionScript (motionrust/v1) YAML -> video, written in Blood\n"
     s = "${s}Usage:\n"
     s = "${s}  motionboood check    PROJECT [--var k=v ...] [--strict|--permissive]\n"
     s = "${s}  motionboood info     PROJECT [--var k=v ...]\n"
-    s = "${s}  motionboood assets   PROJECT\n"
-    s = "${s}  motionboood frame    PROJECT [--time 1.5s] [--composition ID|--timeline ID] [--output out.png]\n"
-    s = "${s}  motionboood render   PROJECT [--output DIR] [--mp4] [--composition ID|--timeline ID] [--var k=v ...]\n"
-    s = "${s}  motionboood snapshot PROJECT [--at \"0,1.5s,3s\" | --range 0s,4s --samples N] [--output DIR] [--format png|jpg]\n"
-    s = "${s}  motionboood lint     PROJECT [--strict] [--json]\n"
+    s = "${s}  motionboood assets   PROJECT [--var k=v ...]\n"
+    s = "${s}  motionboood frame    PROJECT [--time 1.5s] [--composition ID|--timeline ID] [--format png|jpg|ppm] [--output out.png]\n"
+    s = "${s}  motionboood render   PROJECT [--output DIR] [--mp4] [--format png|ppm|jpg] [--composition ID|--timeline ID] [--var k=v ...]\n"
+    s = "${s}  motionboood snapshot PROJECT [--at \"0,1.5s,3s\" | --range 0s,4s --samples N] [--format png|jpg] [--output DIR] [--composition ID|--timeline ID]\n"
+    s = "${s}  motionboood lint     PROJECT [--strict] [--json] [--var k=v ...]\n"
     s = "${s}  motionboood doctor   [PROJECT]\n"
-    s = "${s}  motionboood docs     [schema|expressions|variables|camera|lint|3d]\n"
+    s = "${s}  motionboood docs     [schema|objects|effects|expressions|variables|camera|3d|lint|cli]\n"
     s
 }
 
 pub fn docs_text(topic: str) -> str {
     match topic {
-        "expressions" => "MotionScript expressions (per frame, deterministic):\n  vars: time t duration progress fps frame iteration value\n  let x = ...;  fn f(a) = expr;  if cond { a } else { b }  cond ? a : b\n  fns: sin cos tan asin acos atan atan2 abs sign floor ceil round trunc fract sqrt hypot dist exp exp2 log log10 log2 deg rad min max pow clamp clamp01 lerp remap step smoothstep ease_in ease_out ease_in_out mod wrap pingpong noise noise2 fbm hash hash2 rand\n  consts: pi tau e   ops: + - * / % ^ ! == != < <= > >= && || ?:",
-        "variables" => "Project variables:\n  variables: {headline: \"Hello\"}      # declared defaults\n  $${name} is substituted in every string scalar before parsing;\n  $$$${name} escapes to a literal dollar-brace. Unknown -> E110.\n  Override with --var name=value (repeatable) at render/check time.",
-        "camera" => "Composition camera (2D):\n  camera: {zoom: 1.1, target: [640,360], position: [0,0], rotation: 0,\n           animate: [{property: camera.zoom, from: 1.0, to: 1.35, start: 0s, duration: 4s, easing: ease-in-out}]}\n  Animatable: camera.zoom camera.fov camera.position(.x/.y/.z)\n              camera.target(.x/.y/.z) camera.rotation(.x/.y/.z)\n  projection: perspective is accepted but MotionBoood v1 renders 2D only (MB114).",
-        "lint" => "Lint findings: missing_asset / missing_clip_composition (errors);\n  sweep_static empty_scene object_offscreen text_overflow (warnings);\n  clip_overlap zero_length_clip (warnings). --strict fails on warnings.",
-        "3d" => "Native 3D (mesh/light/perspective) is part of motionrust/v1 but not\n  rendered by MotionBoood v1: objects are skipped with warning MB114\n  and the 2D pass still renders. On the roadmap behind the 2D core.",
-        _ => "MotionScript schema (motionrust/v1) - compatible subset:\n  schema: motionrust/v1 (required)\n  project: {name, settings: {width, height, fps, duration, background, color.palette, defaults}}\n  compositions: [{id, duration, background, camera, effects, layers: [{id, order, opacity, blend_mode, objects}]}]\n  timelines: [{id, duration, work_area, tracks: [{id, clips: [{id, composition, start, duration}]}]}]\n  objects: rect rounded-rect circle ellipse line polygon star path svg text image sprite group instance\n  animations: tween | keyframes | expression | presets (fade-in, slide-in-*, pop-in, pulse, spin, bounce-in, shake)\n  easings: linear ease-in ease-out ease-in-out ease-*-cubic smoothstep cubic-bezier(..) step(..) spring hermite catmull-rom\n  Coordinates: origin top-left, +y down; position places the anchor (default top-left).",
+        "expressions" => "MotionScript expressions (per frame, deterministic):\n  vars: time t duration progress fps frame iteration value\n  let x = ...;  fn f(a) = expr;  if cond { a } else { b }  cond ? a : b\n  fns: sin cos tan asin acos atan atan2 abs sign floor ceil round trunc fract sqrt hypot dist exp exp2 log log10 log2 deg rad min max pow clamp clamp01 lerp remap step smoothstep ease_in ease_out ease_in_out mod wrap pingpong noise noise2 fbm hash hash2 rand\n  consts: pi tau e   ops: + - * / % ^ ! == != < <= > >= && || ?:\n  scalar properties only (x/y/width/height/rotation/opacity/scale...); use one expression per axis for position.",
+        "variables" => "Project variables:\n  variables: {headline: \"Hello\"}      # declared defaults (map or list form)\n  $${name} is substituted in every string scalar before parsing;\n  $$$${name} escapes to a literal dollar-brace. Unknown -> E110.\n  Override with --var name=value (repeatable) on check/info/frame/render/snapshot/lint.",
+        "camera" => "Composition camera:\n  2D: camera: {zoom: 1.1, target: [640,360], position: [0,0], rotation: 0,\n              animate: [{property: camera.zoom, from: 1.0, to: 1.35, start: 0s, duration: 4s, easing: ease-in-out}]}\n      Animatable: camera.zoom camera.position.x/.y camera.target.x/.y camera.rotation(.z)\n  3D: add projection: perspective, fov, position: [x,y,z], target: [x,y,z],\n      near, far, sky: none|stars|space, sky_density, sky_seed, sky_nebula,\n      bloom, bloom_threshold, bloom_radius, exposure.\n      Animatable: camera.zoom, camera.fov, camera.position(.x/.y/.z),\n      camera.target(.x/.y/.z), camera.rotation(.x/.y/.z). Invalid zoom -> E111.",
+        "effects" => "Effects (composition-level, optional `animate:` tracks; per-object shadow/glow only):\n  gaussian_blur {radius}\n  glow {radius, color, intensity}\n  vignette {amount, radius, softness}\n  grain {amount, seed}\n  pixelate {block_size}\n  exposure {stops}\n  contrast {amount, pivot}\n  hue_saturation {hue_degrees, saturation, brightness}\n  chromatic_aberration {amount, angle_degrees}\n  wave_distortion {amplitude, wavelength, phase, horizontal}\n  checkered/accept: motion_blur/drop_shadow/inner_shadow/soft_shadow/rim_light/\n  displacement_map/directional_fade are parsed/validated (E090) but not applied at composition scope.\n  Colors: hex strings or [r,g,b,a] arrays. Every required param must be present -> E090.",
+        "3d" => "Native 3D pass (per composition):\n  camera: {projection: perspective, fov: 42, position: [0,220,520], target: [0,0,0], sky: space, bloom: 0.9}\n  layers/objects:\n    - {id: key, type: light, position: [0,0,0], light: {kind: point|directional|ambient, color: \"#fff0d2\", intensity: 2.5, direction: [x,y,z], range: 0}}\n    - id: sun, type: mesh, position: [0,0,0], rotation: [0,0,0], scale: [1,1,1],\n        mesh: {primitive: sphere|box|plane|ring|disc|cylinder|cone|torus|inline,\n               radius, inner_radius, outer_radius, size, segments, rings,\n               vertices: [[x,y,z],...], faces: [[i,j,k],...],\n               material: {pattern: solid|noise|bands|earth|mars|rock|sun|rings|backdrop|floor,\n                          color, color2, color3, spot_color, atmosphere, emissive,\n                          emissive_strength, atmosphere_strength, roughness, specular,\n                          seed, scale, bands, turbulence, opacity, double_sided,\n                          spot_lat, spot_lon, spot_radius}}\n  Animatable 3D props: position.x/.y/.z, rotation.x/.y/.z, scale.x/.y/.z.\n  3D renders behind the 2D pass; unsupported mesh primitives warn MB114;\n  characters/physics/audio_react warn MB201 (ignored).",
+        "lint" => "Lint findings:\n  errors: missing_asset missing_clip_composition\n  warnings: sweep_static empty_scene object_offscreen text_overflow\n            clip_overlap zero_length_clip zero_duration_timeline\n  Also prints compiler diagnostics (E001/E002/E090/E110/E111...).\n  --strict fails on warnings; --json prints a JSON array.",
+        "objects" => "Objects: rect rounded-rect circle ellipse line polygon star path svg text image sprite group instance mesh light\n  position [x,y] (anchor lands on position), size [w,h] (default 160x100 for shapes;\n  text/image/svg/group/instance auto-size), anchor (default top-left), pivot,\n  rotation, scale, opacity, blend_mode, clip_path, style, effects, animations,\n  children / parent, components + props on type: instance.\n  Animatable: x y position width height size scale rotation opacity fill color stroke stroke_width anchor path.\n  Styles: fill, gradient {type: linear|radial, from,to,center,radius,spread,stops}, pattern {type: checker|stripes,...},\n  stroke, stroke_width, dash, dash_offset, cap, join, strokes, font_size, color, align,\n  letter_spacing, line_height, wrap, max_width. Text uses embedded 8x8 bitmap font.",
+        "cli" => "CLI notes:\n  check/info/assets/frame/render/snapshot/lint/doctor/docs are implemented.\n  preview/catalog/add/keyframes and --batch are not implemented -> MB301.\n  --strict/--permissive override the project validation mode (unknown keys error/warn).\n  --format supports png|jpg|ppm for frame, png|ppm|jpg for render, png|jpg|ppm for snapshot.\n  --mp4 runs ffmpeg (libx264/yuv420p) on the rendered frame sequence and writes final.mp4.\n  render --timeline uses work_area start/end; snapshot default times: 0,25%,50%,75%,last frame.",
+        _ => "MotionScript schema (motionrust/v1) - MotionBoood compatible subset:\n  schema: motionrust/v1 (required; only v1 accepted)\n  validation: strict|permissive\n  project: {name, settings: {width, height, fps, duration, background, color.palette, defaults}}\n  variables, includes, assets, fonts, components\n  compositions: [{id, duration, background, camera, effects, layers: [{id, order, opacity, blend_mode, objects}]}]\n  timelines: [{id, duration, work_area, tracks: [{id, clips: [{id, composition, start, duration, ...}]}]}]\n  objects: rect rounded-rect circle ellipse line polygon star path svg text image sprite group instance mesh light\n  animations: tween | keyframes | expression | presets (fade-in fade-out slide-in-* pop-in pulse spin bounce-in shake)\n  easings: linear ease-in/out/in-out(+cubic) ease-out-back bounce-out smoothstep cubic-bezier(..) step(..) spring/hermite/catmull-rom\n  coordinates: origin top-left, +y down; position places the anchor (default top-left).\n  native 3D: projection: perspective + mesh/light objects (see docs 3d).",
     }
 }
 
 pub fn verb_check(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
-    let (p, diags) = load_project(c.project.clone(), c.vars.clone())
+    let (p, diags) = load_project(c.project.clone(), c.vars.clone(), validation_mode(c.clone()))
     let errs = diag_errors(diags.clone())
     if errs == 0u64 {
         let _ = c.strict
@@ -369,7 +412,7 @@ pub fn verb_check(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.
 }
 
 pub fn verb_info(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
-    let (p, diags) = load_project(c.project.clone(), c.vars.clone())
+    let (p, diags) = load_project(c.project.clone(), c.vars.clone(), validation_mode(c.clone()))
     if diag_errors(diags.clone()) > 0u64 {
         print_diags(diags.clone())?
         return 1u8
@@ -418,7 +461,7 @@ pub fn asset_rows(p: Project) -> Vec<(str, str, str, bool)> {
 }
 
 pub fn verb_assets(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
-    let (p, diags) = load_project(c.project.clone(), c.vars.clone())
+    let (p, diags) = load_project(c.project.clone(), c.vars.clone(), validation_mode(c.clone()))
     if diag_errors(diags.clone()) > 0u64 {
         print_diags(diags.clone())?
         return 1u8
@@ -449,16 +492,25 @@ pub fn resolve_target(p: Project, c: Cli) -> (f64, f64, f64, f64, str, str) {
 }
 
 pub fn verb_frame(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
-    let (p, diags) = load_project(c.project.clone(), c.vars.clone())
+    let (p, diags) = load_project(c.project.clone(), c.vars.clone(), validation_mode(c.clone()))
     if diag_errors(diags.clone()) > 0u64 {
         print_diags(diags.clone())?
+        return 1u8
+    }
+    let terr = target_error(p.clone(), c.clone())
+    if terr.len() > 0u64 {
+        outln("error: $terr")?
+        return 1u8
+    }
+    if !format_valid(c.format_s.clone()) {
+        outln("error: unsupported --format '${c.format_s}' (use png, jpg, or ppm)")?
         return 1u8
     }
     let (_w, _h, fps, _dur, _cid, _tid) = resolve_target(p.clone(), c.clone())
     let t = if c.time_s.len() > 0u64 { parse_time(.Str(c.time_s.clone()), fps) } else { 0.0 }
     let ctx0 = ImgCtx {}
     let (f, _ctx) = render_frame(p, t, c.composition.clone(), c.timeline.clone(), ctx0)
-    let path = if c.output.len() > 0u64 { c.output.clone() } else { "frame.png" }
+    let path = if c.output.len() > 0u64 { c.output.clone() } else { "frame.${format_ext(c.format_s.clone())}" }
     if write_frame_file(f, path.clone(), c.format_s.clone()) {
         outln("wrote $path (${f.w}x${f.h} @ ${t}s)")?
         return 0u8
@@ -468,23 +520,26 @@ pub fn verb_frame(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.
 }
 
 pub fn frame_name_fmt(dir: str, idx: u64, format_s: str) -> str {
-    let ext = if format_s == "ppm" { "ppm" } else { "png" }
-    join_path(dir.clone(), "frame_${pad_left("${idx}", 6u64)}.${ext}")
+    join_path(dir.clone(), "frame_${pad_left("${idx}", 6u64)}.${format_ext(format_s.clone())}")
 }
 
-pub fn ffmpeg_mp4_fmt(dir: str, fps: f64, out_file: str, format_s: str) -> bool needs { std.sys.Process, std.sys.Fs } {
-    let _ = format_s
-    ffmpeg_mp4(dir.clone(), fps, out_file.clone(), format_s.clone())
+pub fn ffmpeg_mp4_fmt(dir: str, fps: f64, out_file: str, format_s: str, nframes: u64) -> bool needs { std.sys.Process, std.sys.Fs } {
+    ffmpeg_mp4(dir.clone(), fps, out_file.clone(), format_s.clone(), nframes)
 }
 
-pub fn ffmpeg_mp4(dir: str, fps: f64, out_file: str, format_s: str) -> bool needs { std.sys.Process, std.sys.Fs } {
+pub fn ffmpeg_mp4(dir: str, fps: f64, out_file: str, format_s: str, nframes: u64) -> bool needs { std.sys.Process, std.sys.Fs } {
     let fps_s = if fps == fps.round() { "${fps.to_u64()}" } else { "${fps}" }
+    let ext = format_ext(format_s.clone())
     let args: Vec<str> = Vec.new()
     args.push("-y".clone())
     args.push("-framerate".clone())
     args.push(fps_s.clone())
+    args.push("-start_number".clone())
+    args.push("0".clone())
     args.push("-i".clone())
-    args.push(join_path(dir.clone(), "${if format_s == "ppm" { "frame_%06d.ppm" } else { "frame_%06d.png" }}"))
+    args.push(join_path(dir.clone(), "frame_%06d.${ext}"))
+    args.push("-frames:v".clone())
+    args.push("${nframes}".clone())
     args.push("-c:v".clone())
     args.push("libx264".clone())
     args.push("-pix_fmt".clone())
@@ -499,9 +554,18 @@ pub fn ffmpeg_mp4(dir: str, fps: f64, out_file: str, format_s: str) -> bool need
 }
 
 pub fn verb_render(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
-    let (p, diags) = load_project(c.project.clone(), c.vars.clone())
+    let (p, diags) = load_project(c.project.clone(), c.vars.clone(), validation_mode(c.clone()))
     if diag_errors(diags.clone()) > 0u64 {
         print_diags(diags.clone())?
+        return 1u8
+    }
+    let terr = target_error(p.clone(), c.clone())
+    if terr.len() > 0u64 {
+        outln("error: $terr")?
+        return 1u8
+    }
+    if !format_valid(c.format_s.clone()) {
+        outln("error: unsupported --format '${c.format_s}' (use png, jpg, or ppm)")?
         return 1u8
     }
     let (_w, _h, fps, dur, _cid, tid) = resolve_target(p.clone(), c.clone())
@@ -536,7 +600,7 @@ pub fn verb_render(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Proc
     outln("rendered $nframes frames to $out_dir in ${elapsed_ms}ms (~${per}ms/frame)")?
     if c.mp4 {
         let mp4_path = join_path(out_dir.clone(), "final.mp4")
-        if ffmpeg_mp4_fmt(out_dir.clone(), fps, mp4_path.clone(), c.format_s.clone()) {
+        if ffmpeg_mp4_fmt(out_dir.clone(), fps, mp4_path.clone(), c.format_s.clone(), nframes) {
             outln("wrote $mp4_path")?
         } else {
             outln("error: ffmpeg MP4 encode failed (is ffmpeg on PATH?)")?
@@ -576,17 +640,26 @@ pub fn snapshot_times(c: Cli, dur: f64, fps: f64) -> Vec<f64> {
 }
 
 pub fn verb_snapshot(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
-    let (p, diags) = load_project(c.project.clone(), c.vars.clone())
+    let (p, diags) = load_project(c.project.clone(), c.vars.clone(), validation_mode(c.clone()))
     if diag_errors(diags.clone()) > 0u64 {
         print_diags(diags.clone())?
         return 1u8
     }
-    let (_w, _h, fps, dur, cid, _tid) = resolve_target(p.clone(), c.clone())
+    let terr = target_error(p.clone(), c.clone())
+    if terr.len() > 0u64 {
+        outln("error: $terr")?
+        return 1u8
+    }
+    if !format_valid(c.format_s.clone()) {
+        outln("error: unsupported --format '${c.format_s}' (use png, jpg, or ppm)")?
+        return 1u8
+    }
+    let (_w, _h, fps, dur, cid, tid) = resolve_target(p.clone(), c.clone())
     let out_dir = if c.output.len() > 0u64 { c.output.clone() } else { join_path(join_path(dir_of(c.project.clone()), ".motionrust"), "snapshots") }
     let _mk = try { std.sys.Fs.make_dir_all(out_dir.clone())? } catch { _ => {} }
     let times = snapshot_times(c.clone(), dur, fps)
-    let label = if cid.len() > 0u64 { cid.clone() } else { "timeline" }
-    let ext = if c.format_s == "jpg" || c.format_s == "jpeg" { "jpg" } else { "png" }
+    let label = if cid.len() > 0u64 { cid.clone() } else if tid.len() > 0u64 { tid.clone() } else { "timeline".clone() }
+    let ext = format_ext(c.format_s.clone())
     let ctx = ImgCtx {}
     let idx = 0u64
     for t in times.clone() {
@@ -605,6 +678,36 @@ pub fn verb_snapshot(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { s
     0u8
 }
 
+pub fn lint_objects(objs: Vec<Obj>, ox: f64, oy: f64, cw: f64, ch: f64, anim_above: bool) -> Vec<Diag> {
+    let out: Vec<Diag> = Vec.new()
+    for o in objs.clone() {
+        if !o.visible { continue }
+        let t = o.otype.clone()
+        let animated = o.anims.len() > 0u64
+        let (ax, ay) = anchor_offset(o.anchor.clone(), o.size.0, o.size.1)
+        let x0 = ox + o.pos.0 - ax
+        let y0 = oy + o.pos.1 - ay
+        if !animated && !anim_above && t != "mesh" && t != "light" && o.size.0 > 0.0 && o.size.1 > 0.0 {
+            if x0 + o.size.0 <= 0.0 || x0 >= cw || y0 + o.size.1 <= 0.0 || y0 >= ch {
+                out.push(Diag { sev: 0u64, code: "object_offscreen".clone(), msg: "object '${o.id}' is outside the ${cw.to_u64()}x${ch.to_u64()} canvas".clone() })
+            }
+        }
+        if t == "text" && !animated {
+            let (tw, _th) = text_intrinsic_size(o.clone())
+            if o.style.max_width > 0.0 && !o.style.wrap && tw > o.style.max_width + 0.5 {
+                out.push(Diag { sev: 0u64, code: "text_overflow".clone(), msg: "text '${o.id}' width ${tw} exceeds max_width ${o.style.max_width}".clone() })
+            } else if o.has_size && !o.style.wrap && o.size.0 > 0.0 && tw > o.size.0 + 0.5 {
+                out.push(Diag { sev: 0u64, code: "text_overflow".clone(), msg: "text '${o.id}' width ${tw} exceeds its box width ${o.size.0}".clone() })
+            }
+        }
+        if o.children.len() > 0u64 {
+            let sub = lint_objects(o.children.clone(), ox + o.pos.0 - ax, oy + o.pos.1 - ay, cw, ch, animated || anim_above)
+            for d in sub.clone() { out.push(d.clone()) }
+        }
+    }
+    out
+}
+
 pub fn lint_findings(p: Project, diags: Vec<Diag>) -> Vec<Diag> needs { std.sys.Fs } {
     let out: Vec<Diag> = Vec.new()
     for d in diags.clone() { out.push(d.clone()) }
@@ -618,12 +721,14 @@ pub fn lint_findings(p: Project, diags: Vec<Diag>) -> Vec<Diag> needs { std.sys.
     }
     let st = p.settings.clone()
     for comp in p.compositions.clone() {
-        let (_cw, _ch, _fps, dur) = comp_canvas(st.clone(), comp.clone())
+        let (cw, ch, _fps, dur) = comp_canvas(st.clone(), comp.clone())
         let moving = comp.camera is .Some(_)
         let visible_any = false
         for l in comp.layers.clone() {
             if count_anims(l.objects.clone()) > 0u64 { moving = true }
             if any_visible(l.objects.clone()) { visible_any = true }
+            let lsp = lint_objects(l.objects.clone(), 0.0, 0.0, cw, ch, false)
+            for d in lsp.clone() { out.push(d.clone()) }
         }
         if dur >= 3.0 && !moving {
             out.push(Diag { sev: 0u64, code: "sweep_static".clone(), msg: "composition '${comp.id}' is >= 3s with no visible motion".clone() })
@@ -662,7 +767,7 @@ pub fn json_escape(s: str) -> str {
 }
 
 pub fn verb_lint(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
-    let (p, diags) = load_project(c.project.clone(), c.vars.clone())
+    let (p, diags) = load_project(c.project.clone(), c.vars.clone(), validation_mode(c.clone()))
     let findings = lint_findings(p.clone(), diags.clone())
     let errs = 0u64
     let warns = 0u64
@@ -698,10 +803,10 @@ pub fn ffmpeg_ok() -> bool needs { std.sys.Process } {
 }
 
 pub fn verb_doctor(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
-    outln("MotionBoood 0.1.0 (Blood, motionrust/v1 renderer)")?
+    outln("MotionBoood ${VERSION} (Blood, motionrust/v1 renderer, 2D + native 3D)")?
     outln("  ffmpeg: ${if ffmpeg_ok() { "found" } else { "MISSING (needed for --mp4)" }}")?
     if c.project.len() > 0u64 {
-        let (p, diags) = load_project(c.project.clone(), c.vars.clone())
+        let (p, diags) = load_project(c.project.clone(), c.vars.clone(), validation_mode(c.clone()))
         let errs = diag_errors(diags.clone())
         if errs == 0u64 {
             outln("  project '${p.name}': OK (${p.compositions.len()} compositions, ${p.timelines.len()} timelines)")?
@@ -721,29 +826,34 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
             out(usage_text())?
             return if c.verb.len() == 0u64 { 0u8 } else { 0u8 }
         }
+        if c.unknown.len() > 0u64 {
+            outln("error: unknown option '${c.unknown}'")?
+            return 1u8
+        }
+        if c.strict && c.permissive {
+            outln("error: --strict and --permissive are mutually exclusive")?
+            return 1u8
+        }
         if c.verb == "docs" {
             outln(docs_text(c.project.clone()))?
             return 0u8
         }
-        if c.verb == "preview" || c.verb == "catalog" || c.verb == "add" {
+        if c.verb == "preview" || c.verb == "catalog" || c.verb == "add" || c.verb == "keyframes" {
             outln("error MB301: '${c.verb}' is not implemented in MotionBoood v1 (use frame/snapshot/render)")?
             return 1u8
         }
         if c.verb == "doctor" {
             return verb_doctor(c.clone())?
         }
+        if c.batch.len() > 0u64 {
+            outln("error MB301: '--batch' is not implemented in MotionBoood v1 (use variables + --var or render rows externally)")?
+            return 1u8
+        }
         if c.project.len() == 0u64 {
             out(usage_text())?
             outln("error: no project file given")?
             return 1u8
         }
-        let cc = if c.permissive {
-            // validation level comes from the file; --permissive is accepted
-            // and recorded by rewriting is out of scope: compile honours the
-            // file's own validation field, strict by default.
-            c.clone()
-        } else { c.clone() }
-        let _ = cc
         match c.verb.clone() {
             "check" => return verb_check(c.clone())?,
             "info" => return verb_info(c.clone())?,
@@ -764,4 +874,17 @@ test "cli parses verbs flags vars" {
     assert c.verb == "render" && c.project == "v.yaml" && c.mp4
     assert (c.vars.lookup("title") ?? "") == "Hi"
     assert c.output == "out"
+}
+
+test "cli validates flags, formats and target errors" {
+    let c = parse_cli(["motionboood".clone(), "check".clone(), "v.yaml".clone(), "--strict".clone(), "--permissive".clone()])
+    assert c.strict && c.permissive && validation_mode(c.clone()) == ""
+    assert format_valid("png".clone()) && format_valid("jpg".clone()) && format_valid("ppm".clone())
+    assert !format_valid("gif".clone())
+    assert format_ext("jpeg".clone()) == "jpg"
+    assert format_ext("ppm".clone()) == "ppm"
+    let c2 = parse_cli(["motionboood".clone(), "render".clone(), "v.yaml".clone(), "--batch".clone(), "rows.json".clone()])
+    assert c2.batch == "rows.json"
+    let c3 = parse_cli(["motionboood".clone(), "check".clone(), "v.yaml".clone(), "--bogus".clone()])
+    assert c3.unknown == "--bogus"
 }

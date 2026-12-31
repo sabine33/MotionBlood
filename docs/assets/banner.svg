@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-label="MotionBlood — MotionScript video engine in Blood">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1020"/>
+      <stop offset="0.55" stop-color="#111c3a"/>
+      <stop offset="1" stop-color="#2a0f1f"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.78" cy="0.28" r="0.55">
+      <stop offset="0" stop-color="#fb7185" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#fb7185" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.18" cy="0.8" r="0.55">
+      <stop offset="0" stop-color="#38bdf8" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#93c5fd" stroke-opacity="0.09" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="360" fill="url(#bg)"/>
+  <rect width="1280" height="360" fill="url(#grid)"/>
+  <rect width="1280" height="360" fill="url(#glow)"/>
+  <rect width="1280" height="360" fill="url(#glow2)"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+    <text x="72" y="118" fill="#fb7185" font-size="22" letter-spacing="7">MOTIONSCRIPT · BLOOD · DETERMINISTIC</text>
+    <text x="68" y="218" fill="#f8fafc" font-size="92" font-weight="700" letter-spacing="2">Motion<tspan fill="#fb7185">Blood</tspan></text>
+    <text x="72" y="272" fill="#cbd5e1" font-size="27">Declarative YAML → frames, MP4 and native 3D — no GPU, no browser, no Node.</text>
+    <text x="72" y="316" fill="#93c5fd" font-size="20">MotionRust-compatible · schema motionrust/v1 · single native binary · v1.0.0</text>
+  </g>
+</svg>

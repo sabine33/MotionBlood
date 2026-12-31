@@ -1,6 +1,6 @@
 Package {
     name: "motionboood"
-    version: "0.1.0"
+    version: "1.0.0"
     entry: "motionboood.main"
     deps: [Dep { name: "yaml", source: .Blood }, Dep { name: "image", source: .Blood }]
 }

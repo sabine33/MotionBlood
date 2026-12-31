@@ -1331,7 +1331,35 @@ pub fn draw_text_obj(mut f: Frame, o: Obj, st: OState, m: Mat, alpha: f64, t: f6
     let visible_chars = total_chars
     if o.has_tr {
         let p = if o.tr_dur > 0.0 { ((t - o.tr_start) / o.tr_dur).clamp(0.0, 1.0) } else { if t >= o.tr_start { 1.0 } else { 0.0 } }
-        if o.tr_mode == "lines" {
+        if o.tr_mode == "words" {
+            let tb = std.bytes.of_str(full.clone())
+            let total_words = 0u64
+            let in_w = false
+            for i in 0..tb.len() {
+                let ch = tb[i]
+                let ws = ch == 32u8 || ch == 10u8 || ch == 9u8 || ch == 13u8
+                if !ws && !in_w { total_words = total_words + 1u64; in_w = true }
+                if ws { in_w = false }
+            }
+            let vis_words = if p >= 1.0 { total_words } else { (p * total_words.to_f64()).floor().to_u64() }
+            if vis_words == 0u64 {
+                visible_chars = 0u64
+            } else if vis_words >= total_words {
+                visible_chars = total_chars
+            } else {
+                let seen = 0u64
+                let in_w2 = false
+                let upto = 0u64
+                for i in 0..tb.len() {
+                    let ch = tb[i]
+                    let ws = ch == 32u8 || ch == 10u8 || ch == 9u8 || ch == 13u8
+                    if !ws && !in_w2 { seen = seen + 1u64; in_w2 = true }
+                    if ws { in_w2 = false }
+                    if seen <= vis_words { upto = i + 1u64 }
+                }
+                visible_chars = umin(upto, total_chars)
+            }
+        } else if o.tr_mode == "lines" {
             let lines_total = full.split("\n").len()
             let vis_lines = (p * lines_total.to_f64()).ceil()
             // count chars through visible_lines lines
@@ -1366,8 +1394,8 @@ pub fn draw_text_obj(mut f: Frame, o: Obj, st: OState, m: Mat, alpha: f64, t: f6
         draw_text_on_path(mut f, m, pts, full.clone(), font_size, style.letter_spacing, o.text_path_offset, base_col, alpha, o.blend.clone(), visible_chars)
         return
     }
-    // layout lines (wrap by words when requested and a box width is known)
-    let box_w = if o.has_size { st.size.0 } else { 0.0 }
+    // layout lines (explicit `size:` box, measured intrinsic box, or max_width when wrapping)
+    let box_w = if o.style.wrap && o.style.max_width > 0.0 { o.style.max_width } else { st.size.0 }
     let char_index = 0u64
     let line_y: f64 = 0.0
     // NOTE: layout is per-segment sequential on the current line; span size

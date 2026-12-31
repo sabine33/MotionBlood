@@ -1,0 +1,59 @@
+# Contributing to MotionBlood
+
+Thanks for helping improve MotionBlood! This repository contains the
+MotionBlood engine (CLI: `motionboood`) written in Blood.
+
+## Development setup
+
+1. Install [Blood](https://github.com/anomalyco/blood) 0.0.25+
+   (`curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh`).
+2. Ensure `ffmpeg` is on your `PATH` for `--mp4` renders.
+3. From the repository root:
+
+```bash
+blood pkg fetch
+blood test
+blood build -o motionboood
+./motionboood doctor
+```
+
+## Before opening a pull request
+
+```bash
+blood test
+blood build -o motionboood
+for f in examples/*/video.yaml skills/motionboood-video/references/full-schema-example.yaml; do
+  ./motionboood check "$f" && ./motionboood lint "$f" --strict
+done
+```
+
+- Add or update tests under `test "..."` blocks in the relevant `.blood` file
+  when changing compiler/rendering behaviour.
+- Keep strict schema compatibility: `schema: motionrust/v1` only. New
+  diagnostics should use the existing `E###`/`W###`/`MB###` conventions.
+- Update `README.md`, `CHANGELOG.md` and `skills/motionboood-video/` when you
+  change CLI flags, supported schema fields, effects or limits.
+- Do not commit the built `motionboood` binary or generated `output/` frames
+  (already ignored by `.gitignore`).
+
+## Reporting bugs
+
+Include:
+- MotionBlood version (`motionboood doctor`) and Blood version (`blood --version`);
+- a minimal `video.yaml` that reproduces the issue;
+- the exact command and full output/diagnostics;
+- expected vs actual result (attach a small frame if visual).
+
+## Code style
+
+- Follow the surrounding Blood style (namespaces, `pub fn`, `needs`/`fails`,
+  explicit clones where ownership requires).
+- Prefer small, focused functions in the existing module (`value.blood`,
+  `model.blood`, `expr.blood`, `render.blood`, `three.blood`, `main.blood`).
+- Determinism is a hard requirement: no time/randomness/IO inside frame
+  evaluation.
+
+## License
+
+By contributing you agree that your contributions are licensed under the
+MIT License in [`LICENSE`](LICENSE).

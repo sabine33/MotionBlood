@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blood
+        run: |
+          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+          sh install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Fetch packages, test and build
+        run: |
+          blood pkg fetch
+          blood test
+          blood build -o motionboood
+          ./motionboood doctor
+
+      - name: Validate bundled examples
+        run: |
+          for f in examples/*/video.yaml skills/motionboood-video/references/full-schema-example.yaml; do
+            echo "== $f"
+            ./motionboood check "$f"
+            ./motionboood lint "$f" --strict
+          done
+
+      - name: Smoke render MP4
+        run: |
+          ./motionboood render examples/demo/video.yaml --output /tmp/mb-out --format ppm --mp4
+          test -s /tmp/mb-out/final.mp4

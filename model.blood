@@ -757,6 +757,57 @@ pub fn resolve_asset(mut cx: Ctx, o: Obj, ov: YVal, assets: YVal) -> Obj {
     out
 }
 
+/// Intrinsic text box (max line width, stacked line height) for a text object
+/// without an explicit `size:`. Uses the embedded bitmap-font metrics:
+/// every character advances `font_size + letter_spacing`, and a line is
+/// `font_size * line_height * 1.15` tall (matching draw_text_obj).
+pub fn text_intrinsic_size(o: Obj) -> (f64, f64) {
+    let st = o.style.clone()
+    let ls = st.letter_spacing
+    let base_fs = if st.font_size >= 0.0 { st.font_size } else { 32.0 }
+    let lh = st.line_height.max(0.1) * 1.15
+    let seg_texts: Vec<str> = Vec.new()
+    let seg_sizes: Vec<f64> = Vec.new()
+    let has_span: bool = false
+    if o.spans.len() > 0u64 {
+        for sp in o.spans.clone() {
+            seg_texts.push(sp.text.clone())
+            seg_sizes.push(if sp.font_size >= 0.0 { sp.font_size } else { base_fs })
+            has_span = true
+        }
+    }
+    if !has_span {
+        seg_texts.push(o.text.clone())
+        seg_sizes.push(base_fs)
+    }
+    let widths: Vec<f64> = Vec.new()
+    let cur_w: f64 = 0.0
+    let max_w: f64 = 0.0
+    let total_lines: u64 = 1u64
+    let total_chars: u64 = 0u64
+    for si in 0..seg_texts.len() {
+        let seg = seg_texts.get_cloned(si) ?? ""
+        let fs = seg_sizes.get_cloned(si) ?? base_fs
+        let adv = fs + ls
+        let lines = seg.split("\n")
+        for li in 0..lines.len() {
+            let part = lines.get_cloned(li) ?? ""
+            let n = part.len().to_f64()
+            cur_w = cur_w + n * adv
+            total_chars = total_chars + part.len()
+            max_w = max_w.max(cur_w)
+            if li + 1u64 < lines.len() {
+                widths.push(cur_w)
+                cur_w = 0.0
+                total_lines = total_lines + 1u64
+            }
+        }
+    }
+    widths.push(cur_w)
+    if total_chars == 0u64 { return (0.0, 0.0) }
+    (max_w, total_lines.to_f64() * base_fs * lh)
+}
+
 pub fn compile_obj(mut cx: Ctx, ov: YVal, assets: YVal, components: YVal, fps: f64, canvas_w: f64, canvas_h: f64, parent_w: f64, parent_h: f64, defs_in: Defaults) -> Obj {
     let o = Obj.bare()
     o.id = ystr(yget(ov.clone(), "id") ?? .Null)
@@ -885,6 +936,10 @@ pub fn compile_obj(mut cx: Ctx, ov: YVal, assets: YVal, components: YVal, fps: f
         o.sprite_anim = ystr(sanim.clone())
     }
     o.style = compile_style(mut cx, yget(ov.clone(), "style") ?? .Null, cx.palette.clone(), o.size.0, o.size.1, obj_defs.clone())
+    if t == "text" && !o.has_size && o.text_path.len() == 0u64 {
+        let (tw, th) = text_intrinsic_size(o.clone())
+        o.size = (tw, th)
+    }
     o.effects = compile_effects(mut cx, yget(ov.clone(), "effects") ?? .Null, "object '${o.id}'")
     o.anims = compile_anims(mut cx, yget(ov.clone(), "animations") ?? .Null, fps, "object '${o.id}'")
     // component instances expand into a group of compiled children
@@ -1405,7 +1460,7 @@ pub fn compile_project(root_in: YVal, base_dir: str, var_overrides: Map<str, str
     if p.name.len() == 0u64 {
         diag_err(mut cx, "E003", "project.name is required and must be non-empty")
     }
-    let settingsv = yget(projv.clone(), "project") ?? yget(projv.clone(), "settings") ?? .Null
+    let settingsv = yget(projv.clone(), "settings") ?? .Null
     check_keys(mut cx, settingsv.clone(), SETTINGS_KEYS, "project.settings")
     let st = Settings.bare()
     st.w = ynum_or(yget(settingsv.clone(), "width") ?? .Null, 960.0)
@@ -1475,6 +1530,12 @@ pub fn compile_project(root_in: YVal, base_dir: str, var_overrides: Map<str, str
         p.default_comp = (p.compositions.get_cloned(0u64) ?? Composition {}).id
     }
     p.default_timeline = ystr(yget(root.clone(), "default_timeline") ?? .Null)
+    if p.default_comp.len() > 0u64 && find_comp(p.clone(), p.default_comp.clone()) is .None {
+        diag_err(mut cx, "E009", "default_composition '${p.default_comp}' does not match any composition id")
+    }
+    if p.default_timeline.len() > 0u64 && find_timeline(p.clone(), p.default_timeline.clone()) is .None {
+        diag_err(mut cx, "E010", "default_timeline '${p.default_timeline}' does not match any timeline id")
+    }
     // duplicate composition ids
     for i in 0..p.compositions.len() {
         for j in (i + 1u64)..p.compositions.len() {
@@ -1520,4 +1581,31 @@ test "effect missing param is E090" {
     let has = false
     for d in diags { if d.code == "E090" { has = true } }
     assert has
+}
+
+test "text without size gets measured intrinsic box" {
+    let root = parse_yaml_text("schema: motionrust/v1\nproject: {name: T, settings: {width: 640, height: 360, fps: 30, duration: 1s}}\ncompositions:\n  - id: main\n    layers: [{id: l, objects: [{id: t, type: text, text: \"HELLO\", anchor: center, position: [320, 180], style: {font_size: 20, letter_spacing: 2}}]}] \n") ?? .Null
+    let (p, diags) = provide { std.sys.Host } { compile_project(root, ".", Map.new()) }
+    let errs = 0u64
+    for d in diags { if d.sev == 1u64 { errs = errs + 1u64 } }
+    assert errs == 0u64
+    let c = p.compositions.get_cloned(0u64) ?? Composition {}
+    let l = c.layers.get_cloned(0u64) ?? Layer {}
+    let o = l.objects.get_cloned(0u64) ?? Obj.bare()
+    assert o.size.0 == 110.0
+    assert o.size.1 > 0.0
+}
+
+test "missing default composition is E009 and permissive downgrades unknown keys" {
+    let root = parse_yaml_text("schema: motionrust/v1\nvalidation: permissive\nproject: {name: T, settings: {width: 640, height: 360, fps: 30, duration: 1s}}\ndefault_composition: nope\ncompositions:\n  - id: main\n    layers: [{id: l, objects: [{id: a, type: rect, bogus_key: 1}]}] \n") ?? .Null
+    let (_p, diags) = provide { std.sys.Host } { compile_project(root, ".", Map.new()) }
+    let has_e009 = false
+    let has_w001 = false
+    let has_e001 = false
+    for d in diags {
+        if d.code == "E009" { has_e009 = true }
+        if d.code == "W001" { has_w001 = true }
+        if d.code == "E001" { has_e001 = true }
+    }
+    assert has_e009 && has_w001 && !has_e001
 }

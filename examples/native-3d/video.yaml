@@ -1,0 +1,122 @@
+schema: motionrust/v1
+validation: strict
+project:
+  name: "Native 3D Orbit - MotionBoood"
+  settings:
+    width: 960
+    height: 540
+    fps: 30
+    duration: 6s
+    background: "#050914"
+compositions:
+  - id: orbit
+    duration: 6s
+    background: "#050914"
+    camera:
+      projection: perspective
+      fov: 42
+      position: [0, 34, 120]
+      target: [0, 0, 0]
+      near: 2
+      far: 6000
+      sky: space
+      sky_density: 1.1
+      sky_seed: 7
+      sky_nebula: 0.25
+      bloom: 0.85
+      bloom_threshold: 0.7
+      bloom_radius: 22
+      exposure: 1.05
+      animate:
+        - {property: camera.position.x, from: -10, to: 10, start: 0s, duration: 6s, easing: ease-in-out, yoyo: true, repeat: infinite}
+    layers:
+      - id: space
+        objects:
+          - id: sun_light
+            type: light
+            position: [0, 0, 0]
+            light: {kind: point, color: "#fff0d2", intensity: 2.6}
+          - id: rim_light
+            type: light
+            position: [-30, 40, 30]
+            light: {kind: directional, color: "#93c5fd", intensity: 0.55, direction: [0.4, -0.6, -0.5]}
+          - id: ambient
+            type: light
+            position: [0, 0, 0]
+            light: {kind: ambient, color: "#1e293b", intensity: 0.35}
+          - id: sun
+            type: mesh
+            position: [0, 0, 0]
+            scale: [1, 1, 1]
+            mesh:
+              primitive: sphere
+              radius: 13
+              segments: 64
+              rings: 32
+              material:
+                pattern: sun
+                color: "#ffb703"
+                color2: "#fb8500"
+                color3: "#fff3c4"
+                emissive: "#ffd166"
+                emissive_strength: 1.8
+                seed: 3
+            animations:
+              - {property: rotation.y, from: 0, to: 360, start: 0s, duration: 6s, easing: linear, repeat: infinite}
+          - id: planet_pivot
+            type: group
+            position: [0, 0, 0]
+            animations:
+              - {property: rotation.y, from: 0, to: 360, start: 0s, duration: 6s, easing: linear, repeat: infinite}
+            children:
+              - id: earth
+                type: mesh
+                position: [38, 2, 0]
+                mesh:
+                  primitive: sphere
+                  radius: 6.5
+                  segments: 48
+                  rings: 24
+                  material:
+                    pattern: earth
+                    color: "#1d4ed8"
+                    color2: "#16a34a"
+                    color3: "#f8fafc"
+                    atmosphere: "#7dd3fc"
+                    atmosphere_strength: 0.8
+                    roughness: 0.6
+                    specular: 0.25
+                animations:
+                  - {property: rotation.y, from: 0, to: 360, start: 0s, duration: 6s, easing: linear, repeat: infinite}
+          - id: moon_pivot
+            type: group
+            position: [38, 2, 0]
+            animations:
+              - {property: rotation.y, from: 0, to: 360, start: 0s, duration: 6s, easing: linear, repeat: infinite}
+            children:
+              - id: moon
+                type: mesh
+                position: [14, 0, 0]
+                mesh:
+                  primitive: sphere
+                  radius: 2.2
+                  material: {pattern: rock, color: "#cbd5e1", color2: "#64748b", seed: 2}
+          - id: saturn
+            type: mesh
+            position: [-55, -8, -20]
+            rotation: [18, 0, 14]
+            mesh:
+              primitive: torus
+              radius: 9
+              inner_radius: 1.1
+              segments: 64
+              rings: 24
+              material: {pattern: rings, color: "#fde68a", color2: "#b45309", opacity: 0.7}
+          - id: far_plane
+            type: mesh
+            position: [0, -30, 0]
+            rotation: [90, 0, 0]
+            mesh:
+              primitive: plane
+              size: [300, 300]
+              material: {pattern: floor, color: "#0f172a", color2: "#1e293b", color3: "#111827", spot_color: "#38bdf8", opacity: 0.35}
