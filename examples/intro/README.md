@@ -49,4 +49,5 @@ Files:
 - `gen_voice.py` — Speechify TTS generation
 - `gen_sfx.py` — original SFX + 120 BPM score synthesis
 - `build_audio.py` — final 30.0s stereo mix (`assets/intro_audio.wav`)
+- `vector_text.py` — converts copy to crisp TTF vector paths (DejaVu Sans Bold display, Space Grotesk body, Space Mono code) so the film uses real typography instead of the bitmap font
 - `assets/` — voice takes, WAV stems, SFX, final mix

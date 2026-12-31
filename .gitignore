@@ -11,3 +11,9 @@
 output/
 .motionblood/
 examples/*/output/
+
+# website
+website/node_modules/
+website/.next/
+website/.vercel/
+website/out/

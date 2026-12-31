@@ -192,6 +192,14 @@ motionblood docs     [schema|objects|effects|expressions|variables|camera|3d|lin
 | **Composition** | Variables + `--var`, palette tokens, `includes:`, components + props, composition `file:`, timeline clips (offset/speed/reverse/loop/ping-pong/hold/freeze), work areas, embedded timelines |
 | **Tooling** | `check`, `info`, `assets`, `frame`, `render`, `snapshot`, `lint` (JSON, strict), `doctor`, built-in `docs` |
 
+## Website
+
+A full dynamic Next.js site lives in [`website/`](website/README.md): red-focused
+landing page with the skill install as the primary hero action, the 30-second
+intro film, searchable Made with MotionBlood examples, tutorial pages, docs,
+sitemap, robots, JSON-LD and dynamic Open Graph image. See
+[`website/README.md`](website/README.md) for `vercel deploy`.
+
 ## Full AI-agent skill
 
 The complete skill lives at [`skills/motionblood-video/`](skills/motionblood-video/SKILL.md)

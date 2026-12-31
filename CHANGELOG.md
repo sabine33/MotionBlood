@@ -42,6 +42,11 @@ First production release of the MotionBlood engine (CLI: `motionblood`).
 - Separate public skill repo `sabine33/motionblood-video` with auto-sync CI/CD.
 - GitHub Actions CI (Blood install, tests, build, all examples check/lint,
   MP4 smoke render, optional instant skill-repo dispatch).
+- Dynamic Next.js marketing website (`website/`) with AI-skill install hero,
+  intro film, searchable showcase, tutorial routes, docs, sitemap, robots,
+  JSON-LD, dynamic OG image and Vercel deploy workflow.
+- Vector typography pass for the 30s intro film (`examples/intro/vector_text.py`)
+  using TTF outlines for clean display/body/code text.
 
 ### Changed
 - Schema handling accepts **only** `motionblood/v1`; a single v1 schema with
