@@ -24,6 +24,7 @@ pub struct Cli {
     json: bool = false
     batch: str = ""
     unknown: str = ""
+    audio: str = ""
     vars: Map<str, str> = Map.new()
 }
 
@@ -99,6 +100,15 @@ pub fn parse_cli(args: Vec<str>) -> Cli {
             let kv = a[6u64..a.len()].clone()
             let (k, v) = split_kv(kv)
             c.vars.insert(k.clone(), v.clone())
+            continue
+        }
+        if a == "--audio" && i < args.len() {
+            c.audio = args.get_cloned(i) ?? ""
+            i = i + 1u64
+            continue
+        }
+        if a.starts_with("--audio=") {
+            c.audio = a[8u64..a.len()].clone()
             continue
         }
         if a == "--time" && i < args.len() {
@@ -376,7 +386,7 @@ pub fn usage_text() -> str {
     s = "${s}  motionblood info     PROJECT [--var k=v ...]\n"
     s = "${s}  motionblood assets   PROJECT [--var k=v ...]\n"
     s = "${s}  motionblood frame    PROJECT [--time 1.5s] [--composition ID|--timeline ID] [--format png|jpg|ppm] [--output out.png]\n"
-    s = "${s}  motionblood render   PROJECT [--output DIR] [--mp4] [--format png|ppm|jpg] [--composition ID|--timeline ID] [--var k=v ...]\n"
+    s = "${s}  motionblood render   PROJECT [--output DIR] [--mp4] [--audio FILE] [--format png|ppm|jpg] [--composition ID|--timeline ID] [--var k=v ...]\n"
     s = "${s}  motionblood snapshot PROJECT [--at \"0,1.5s,3s\" | --range 0s,4s --samples N] [--format png|jpg] [--output DIR] [--composition ID|--timeline ID]\n"
     s = "${s}  motionblood lint     PROJECT [--strict] [--json] [--var k=v ...]\n"
     s = "${s}  motionblood doctor   [PROJECT]\n"
@@ -393,7 +403,7 @@ pub fn docs_text(topic: str) -> str {
         "3d" => "Native 3D pass (per composition):\n  camera: {projection: perspective, fov: 42, position: [0,220,520], target: [0,0,0], sky: space, bloom: 0.9}\n  layers/objects:\n    - {id: key, type: light, position: [0,0,0], light: {kind: point|directional|ambient, color: \"#fff0d2\", intensity: 2.5, direction: [x,y,z], range: 0}}\n    - id: sun, type: mesh, position: [0,0,0], rotation: [0,0,0], scale: [1,1,1],\n        mesh: {primitive: sphere|box|plane|ring|disc|cylinder|cone|torus|inline,\n               radius, inner_radius, outer_radius, size, segments, rings,\n               vertices: [[x,y,z],...], faces: [[i,j,k],...],\n               material: {pattern: solid|noise|bands|earth|mars|rock|sun|rings|backdrop|floor,\n                          color, color2, color3, spot_color, atmosphere, emissive,\n                          emissive_strength, atmosphere_strength, roughness, specular,\n                          seed, scale, bands, turbulence, opacity, double_sided,\n                          spot_lat, spot_lon, spot_radius}}\n  Animatable 3D props: position.x/.y/.z, rotation.x/.y/.z, scale.x/.y/.z.\n  3D renders behind the 2D pass; unsupported mesh primitives warn MB114;\n  characters/physics/audio_react warn MB201 (ignored).",
         "lint" => "Lint findings:\n  errors: missing_asset missing_clip_composition\n  warnings: sweep_static empty_scene object_offscreen text_overflow\n            clip_overlap zero_length_clip zero_duration_timeline\n  Also prints compiler diagnostics (E001/E002/E090/E110/E111...).\n  --strict fails on warnings; --json prints a JSON array.",
         "objects" => "Objects: rect rounded-rect circle ellipse line polygon star path svg text image sprite group instance mesh light\n  position [x,y] (anchor lands on position), size [w,h] (default 160x100 for shapes;\n  text/image/svg/group/instance auto-size), anchor (default top-left), pivot,\n  rotation, scale, opacity, blend_mode, clip_path, style, effects, animations,\n  children / parent, components + props on type: instance.\n  Animatable: x y position width height size scale rotation opacity fill color stroke stroke_width anchor path.\n  Styles: fill, gradient {type: linear|radial, from,to,center,radius,spread,stops}, pattern {type: checker|stripes,...},\n  stroke, stroke_width, dash, dash_offset, cap, join, strokes, font_size, color, align,\n  letter_spacing, line_height, wrap, max_width. Text uses embedded 8x8 bitmap font.",
-        "cli" => "CLI notes:\n  check/info/assets/frame/render/snapshot/lint/doctor/docs are implemented.\n  preview/catalog/add/keyframes and --batch are not implemented -> MB301.\n  --strict/--permissive override the project validation mode (unknown keys error/warn).\n  --format supports png|jpg|ppm for frame, png|ppm|jpg for render, png|jpg|ppm for snapshot.\n  --mp4 runs ffmpeg (libx264/yuv420p) on the rendered frame sequence and writes final.mp4.\n  render --timeline uses work_area start/end; snapshot default times: 0,25%,50%,75%,last frame.",
+        "cli" => "CLI notes:\n  check/info/assets/frame/render/snapshot/lint/doctor/docs are implemented.\n  preview/catalog/add/keyframes and --batch are not implemented -> MB301.\n  --strict/--permissive override the project validation mode (unknown keys error/warn).\n  --format supports png|jpg|ppm for frame, png|ppm|jpg for render, png|jpg|ppm for snapshot.\n  --mp4 encodes rendered frames natively (built-in H.264/MP4 writer, no ffmpeg) and writes final.mp4; WAV PCM audio from the timeline/project audio asset (or --audio FILE) is mixed into a PCM audio track. Text uses the native TrueType engine: embedded MIT Hack default, or user .ttf fonts via assets/fonts/style.font/font_family/font_weight.\n  render --timeline uses work_area start/end; snapshot default times: 0,25%,50%,75%,last frame.",
         _ => "MotionScript schema (motionblood/v1) - MotionBlood v1 subset:\n  schema: motionblood/v1 (required; only v1 accepted)\n  validation: strict|permissive\n  project: {name, settings: {width, height, fps, duration, background, color.palette, defaults}}\n  variables, includes, assets, fonts, components\n  compositions: [{id, duration, background, camera, effects, layers: [{id, order, opacity, blend_mode, objects}]}]\n  timelines: [{id, duration, work_area, tracks: [{id, clips: [{id, composition, start, duration, ...}]}]}]\n  objects: rect rounded-rect circle ellipse line polygon star path svg text image sprite group instance mesh light\n  animations: tween | keyframes | expression | presets (fade-in fade-out slide-in-* pop-in pulse spin bounce-in shake)\n  easings: linear ease-in/out/in-out(+cubic) ease-out-back bounce-out smoothstep cubic-bezier(..) step(..) spring/hermite/catmull-rom\n  coordinates: origin top-left, +y down; position places the anchor (default top-left).\n  native 3D: projection: perspective + mesh/light objects (see docs 3d).",
     }
 }
@@ -523,37 +533,134 @@ pub fn frame_name_fmt(dir: str, idx: u64, format_s: str) -> str {
     join_path(dir.clone(), "frame_${pad_left("${idx}", 6u64)}.${format_ext(format_s.clone())}")
 }
 
-pub fn ffmpeg_mp4_fmt(dir: str, fps: f64, out_file: str, format_s: str, nframes: u64) -> bool needs { std.sys.Process, std.sys.Fs } {
-    ffmpeg_mp4(dir.clone(), fps, out_file.clone(), format_s.clone(), nframes)
+pub fn audio_asset_info(assets: YVal, id: str) -> (str, str) {
+    let typ = ""
+    let src = ""
+    match yget(assets.clone(), id.clone()) {
+        .Some(ev) => {
+            typ = ystr(yget(ev.clone(), "type") ?? .Null)
+            src = ystr(yget(ev.clone(), "src") ?? .Null)
+        }
+        .None => {
+            if y_kind(assets.clone()) == "seq" {
+                for i in 0..y_len(assets.clone()) {
+                    let ev = yidx(assets.clone(), i) ?? .Null
+                    if ystr(yget(ev.clone(), "id") ?? .Null) == id {
+                        typ = ystr(yget(ev.clone(), "type") ?? .Null)
+                        src = ystr(yget(ev.clone(), "src") ?? .Null)
+                    }
+                }
+            }
+        }
+    }
+    (typ, src)
 }
 
-pub fn ffmpeg_mp4(dir: str, fps: f64, out_file: str, format_s: str, nframes: u64) -> bool needs { std.sys.Process, std.sys.Fs } {
-    let fps_s = if fps == fps.round() { "${fps.to_u64()}" } else { "${fps}" }
-    let ext = format_ext(format_s.clone())
-    let args: Vec<str> = Vec.new()
-    args.push("-y".clone())
-    args.push("-framerate".clone())
-    args.push(fps_s.clone())
-    args.push("-start_number".clone())
-    args.push("0".clone())
-    args.push("-i".clone())
-    args.push(join_path(dir.clone(), "frame_%06d.${ext}"))
-    args.push("-frames:v".clone())
-    args.push("${nframes}".clone())
-    args.push("-c:v".clone())
-    args.push("libx264".clone())
-    args.push("-pix_fmt".clone())
-    args.push("yuv420p".clone())
-    args.push("-vf".clone())
-    args.push("pad=ceil(iw/2)*2:ceil(ih/2)*2".clone())
-    args.push(out_file.clone())
-    let cmd = std.sys.Command { program: "ffmpeg".clone(), args: args, cwd: "".clone(), stdout: std.sys.Stream.Capture, stderr: std.sys.Stream.Capture, timeout_ns: 0u64 }
-    let r = try { std.sys.Process.run(cmd)? } catch { _ => return false }
-    let _ = r
-    path_exists(out_file.clone())
+pub fn audio_asset_meta(assets: YVal, id: str, key: str, def: f64) -> f64 {
+    let ev = yget(assets.clone(), id.clone()) ?? .Null
+    if y_kind(ev.clone()) == "null" && y_kind(assets.clone()) == "seq" {
+        for i in 0..y_len(assets.clone()) {
+            let e = yidx(assets.clone(), i) ?? .Null
+            if ystr(yget(e.clone(), "id") ?? .Null) == id { ev = e.clone() }
+        }
+    }
+    let meta = yget(ev.clone(), "metadata") ?? .Null
+    ynum_or(yget(meta.clone(), key.clone()) ?? .Null, def)
 }
 
-pub fn verb_render(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+pub fn audio_src_path(base_dir: str, src: str) -> str {
+    if src.len() == 0u64 { return "" }
+    if src.starts_with("/") { src } else { join_path(base_dir.clone(), src) }
+}
+
+pub fn build_render_audio(p: Project, c: Cli, t0: f64, t1: f64, tid: str) -> AudioTrack needs { std.sys.Fs } {
+    let dur = (t1 - t0).max(0.0)
+    if dur <= 0.0 { return AudioTrack {} }
+    if c.audio.len() > 0u64 {
+        let wav = wav_load(c.audio.clone())
+        if !wav.ok { return AudioTrack {} }
+        let mix = audio_new_mix(wav.rate, wav.channels, dur)
+        audio_mix_clip(mut mix, wav.rate, wav.channels, wav.clone(), 0.0, 0.0, dur, 0.0, 0.0, 0.0)
+        return audio_finalize(mix, wav.rate, wav.channels)
+    }
+    let mix: Vec<f64> = Vec.new()
+    let mix_rate = 48000u64
+    let mix_ch = 2u64
+    let have_mix = false
+    if tid.len() > 0u64 {
+        match find_timeline(p.clone(), tid.clone()) {
+            .Some(tl) => {
+                for clip in tl.clips.clone() {
+                    if clip.kind != "asset" { continue }
+                    let aid = clip.source.clone()
+                    let (typ, src) = audio_asset_info(p.assets.clone(), aid.clone())
+                    if typ != "audio" || src.len() == 0u64 { continue }
+                    let wav = wav_load(audio_src_path(p.base_dir.clone(), src.clone()))
+                    if !wav.ok { continue }
+                    if !have_mix {
+                        mix = audio_new_mix(wav.rate, wav.channels, dur)
+                        mix_rate = wav.rate
+                        mix_ch = wav.channels
+                        have_mix = true
+                    }
+                    let out_start = clip.start - t0
+                    let cdur = if clip.duration > 0.0 { clip.duration } else { dur }
+                    let gain = audio_asset_meta(p.assets.clone(), aid.clone(), "gain_db", 0.0)
+                    let fi = audio_asset_meta(p.assets.clone(), aid.clone(), "fade_in", 0.0)
+                    let fo = audio_asset_meta(p.assets.clone(), aid.clone(), "fade_out", 0.0)
+                    audio_mix_clip(mut mix, mix_rate, mix_ch, wav.clone(), out_start, clip.offset, cdur, gain, fi, fo)
+                }
+            }
+            .None => {}
+        }
+    }
+    if !have_mix {
+        if y_kind(p.assets.clone()) == "map" {
+            for k in ykeys(p.assets.clone()) {
+                let (typ, src) = audio_asset_info(p.assets.clone(), k.clone())
+                if typ == "audio" && src.len() > 0u64 {
+                    let wav = wav_load(audio_src_path(p.base_dir.clone(), src.clone()))
+                    if wav.ok {
+                        mix = audio_new_mix(wav.rate, wav.channels, dur)
+                        mix_rate = wav.rate
+                        mix_ch = wav.channels
+                        have_mix = true
+                        let gain = audio_asset_meta(p.assets.clone(), k.clone(), "gain_db", 0.0)
+                        let fi = audio_asset_meta(p.assets.clone(), k.clone(), "fade_in", 0.0)
+                        let fo = audio_asset_meta(p.assets.clone(), k.clone(), "fade_out", 0.0)
+                        audio_mix_clip(mut mix, mix_rate, mix_ch, wav.clone(), 0.0, 0.0, dur, gain, fi, fo)
+                        break
+                    }
+                }
+            }
+        } else if y_kind(p.assets.clone()) == "seq" {
+            for i in 0..y_len(p.assets.clone()) {
+                let ev = yidx(p.assets.clone(), i) ?? .Null
+                let aid = ystr(yget(ev.clone(), "id") ?? .Null)
+                let typ = ystr(yget(ev.clone(), "type") ?? .Null)
+                let src = ystr(yget(ev.clone(), "src") ?? .Null)
+                if typ == "audio" && src.len() > 0u64 {
+                    let wav = wav_load(audio_src_path(p.base_dir.clone(), src.clone()))
+                    if wav.ok {
+                        mix = audio_new_mix(wav.rate, wav.channels, dur)
+                        mix_rate = wav.rate
+                        mix_ch = wav.channels
+                        have_mix = true
+                        let gain = audio_asset_meta(p.assets.clone(), aid.clone(), "gain_db", 0.0)
+                        let fi = audio_asset_meta(p.assets.clone(), aid.clone(), "fade_in", 0.0)
+                        let fo = audio_asset_meta(p.assets.clone(), aid.clone(), "fade_out", 0.0)
+                        audio_mix_clip(mut mix, mix_rate, mix_ch, wav.clone(), 0.0, 0.0, dur, gain, fi, fo)
+                        break
+                    }
+                }
+            }
+        }
+    }
+    if !have_mix { return AudioTrack {} }
+    audio_finalize(mix, mix_rate, mix_ch)
+}
+
+pub fn verb_render(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
     let (p, diags) = load_project(c.project.clone(), c.vars.clone(), validation_mode(c.clone()))
     if diag_errors(diags.clone()) > 0u64 {
         print_diags(diags.clone())?
@@ -568,7 +675,7 @@ pub fn verb_render(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Proc
         outln("error: unsupported --format '${c.format_s}' (use png, jpg, or ppm)")?
         return 1u8
     }
-    let (_w, _h, fps, dur, _cid, tid) = resolve_target(p.clone(), c.clone())
+    let (rw, rh, fps, dur, _cid, tid) = resolve_target(p.clone(), c.clone())
     let t0 = 0.0
     let t1 = dur
     if tid.len() > 0u64 {
@@ -585,11 +692,16 @@ pub fn verb_render(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Proc
     let nframes = (((t1 - t0) * fps).round()).max(1.0).to_u64()
     let ctx = ImgCtx {}
     let started = std.perf.now_ns()
+    let enc0 = h264_enc_new(rw.to_u64(), rh.to_u64(), fps, 26i64)
+    let samples: Vec<Vec<u8>> = Vec.new()
     for i in 0..nframes {
         let t = t0 + i.to_f64() / fps
         let (f, c2) = render_frame(p, t, c.composition.clone(), c.timeline.clone(), ctx.clone())
         ctx = c2.clone()
         let path = frame_name_fmt(out_dir.clone(), i, c.format_s.clone())
+        if c.mp4 {
+            samples.push(h264_encode_frame(mut enc0, f.clone(), i))
+        }
         if !write_frame_file(f, path.clone(), c.format_s.clone()) {
             outln("error: failed to write $path")?
             return 1u8
@@ -600,10 +712,16 @@ pub fn verb_render(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Proc
     outln("rendered $nframes frames to $out_dir in ${elapsed_ms}ms (~${per}ms/frame)")?
     if c.mp4 {
         let mp4_path = join_path(out_dir.clone(), "final.mp4")
-        if ffmpeg_mp4_fmt(out_dir.clone(), fps, mp4_path.clone(), c.format_s.clone(), nframes) {
-            outln("wrote $mp4_path")?
+        ensure_parent(mp4_path.clone())
+        let audio_tr = build_render_audio(p.clone(), c.clone(), t0, t1, tid.clone())
+        if h264_mp4_write(mp4_path.clone(), enc0.clone(), samples, fps, audio_tr.clone()) {
+            if audio_tr.ok {
+                outln("wrote $mp4_path (video + native audio: ${audio_tr.channels}ch @ ${audio_tr.rate}Hz PCM)")?
+            } else {
+                outln("wrote $mp4_path")?
+            }
         } else {
-            outln("error: ffmpeg MP4 encode failed (is ffmpeg on PATH?)")?
+            outln("error: native MP4 encode failed (could not write $mp4_path)")?
             return 1u8
         }
     }
@@ -678,7 +796,7 @@ pub fn verb_snapshot(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { s
     0u8
 }
 
-pub fn lint_objects(objs: Vec<Obj>, ox: f64, oy: f64, cw: f64, ch: f64, anim_above: bool) -> Vec<Diag> {
+pub fn lint_objects(objs: Vec<Obj>, ox: f64, oy: f64, cw: f64, ch: f64, anim_above: bool) -> Vec<Diag> needs { std.sys.Fs } {
     let out: Vec<Diag> = Vec.new()
     for o in objs.clone() {
         if !o.visible { continue }
@@ -795,16 +913,10 @@ pub fn verb_lint(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.s
     0u8
 }
 
-pub fn ffmpeg_ok() -> bool needs { std.sys.Process } {
-    let cmd = std.sys.Command { program: "ffmpeg".clone(), args: Vec.filled(1u64, "-version".clone()), cwd: "".clone(), stdout: std.sys.Stream.Capture, stderr: std.sys.Stream.Capture, timeout_ns: 0u64 }
-    let r = try { std.sys.Process.run(cmd)? } catch { _ => return false }
-    let _ = r
-    true
-}
-
-pub fn verb_doctor(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+pub fn verb_doctor(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
     outln("MotionBlood ${VERSION} (Blood, motionblood/v1 renderer, 2D + native 3D)")?
-    outln("  ffmpeg: ${if ffmpeg_ok() { "found" } else { "MISSING (needed for --mp4)" }}")?
+    outln("  mp4: native H.264 encoder + audio muxer (built in, no external dependencies)")?
+    outln("  fonts: native TrueType engine (default: embedded Hack, MIT; user .ttf supported)")?
     if c.project.len() > 0u64 {
         let (p, diags) = load_project(c.project.clone(), c.vars.clone(), validation_mode(c.clone()))
         let errs = diag_errors(diags.clone())
@@ -818,7 +930,7 @@ pub fn verb_doctor(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Proc
     0u8
 }
 
-pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
     provide { std.sys.Host } {
         let args = std.os.args()
         let c = parse_cli(args.clone())
@@ -874,6 +986,13 @@ test "cli parses verbs flags vars" {
     assert c.verb == "render" && c.project == "v.yaml" && c.mp4
     assert (c.vars.lookup("title") ?? "") == "Hi"
     assert c.output == "out"
+}
+
+test "cli parses --audio flag" {
+    let c = parse_cli(["motionblood".clone(), "render".clone(), "v.yaml".clone(), "--audio".clone(), "mix.wav".clone()])
+    assert c.audio == "mix.wav"
+    let c2 = parse_cli(["motionblood".clone(), "render".clone(), "v.yaml".clone(), "--audio=mix2.wav".clone()])
+    assert c2.audio == "mix2.wav"
 }
 
 test "cli validates flags, formats and target errors" {

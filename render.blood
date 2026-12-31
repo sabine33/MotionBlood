@@ -998,6 +998,10 @@ pub fn camera_mat(cam: Camera, cw: f64, ch: f64, t: f64, fps: f64, dur: f64) -> 
 pub struct ImgCtx {
     paths: Vec<str> = Vec.new()
     imgs: Vec<image.Image> = Vec.new()
+    font_paths: Vec<str> = Vec.new()
+    fonts: Vec<Font> = Vec.new()
+    glyph_keys: Map<str, u64> = Map.new()
+    glyphs: Vec<GlyphBitmap> = Vec.new()
 }
 
 pub fn img_get(mut ctx: ImgCtx, path: str) -> i64 needs { std.sys.Fs } {
@@ -1250,61 +1254,156 @@ pub fn svg_tag_name(tag: str) -> str {
     tag[start..i].clone()
 }
 
-// ---- text ----
+// ---- text (native TrueType rendering) ----
 
-pub fn text_advance(font_size: f64, ls: f64) -> f64 {
-    font_size + ls
+pub fn font_get(mut ctx: ImgCtx, path: str, bold: bool) -> u64 needs { std.sys.Fs } {
+    let key = if path.len() == 0u64 {
+        if bold { "@bold".clone() } else { "@regular".clone() }
+    } else {
+        path.clone()
+    }
+    for i in 0..ctx.font_paths.len() {
+        if (ctx.font_paths.get_cloned(i) ?? "") == key {
+            return i
+        }
+    }
+    let f = if path.len() == 0u64 {
+        ft_default_font(bold)
+    } else {
+        let ff = ft_load_file(path.clone())
+        if ff.ok { ff } else { ft_default_font(bold) }
+    }
+    ctx.font_paths.push(key)
+    ctx.fonts.push(f)
+    ctx.fonts.len() - 1u64
 }
 
-pub fn measure_text(s: str, font_size: f64, ls: f64) -> f64 {
-    s.len().to_f64() * text_advance(font_size, ls)
+pub fn glyph_cov_get(mut ctx: ImgCtx, fidx: u64, gid: u64, rpx: u64) -> u64 {
+    let key = "${fidx}:${gid}:${rpx}"
+    match ctx.glyph_keys.lookup(key.clone()) {
+        .Some(v) => return v,
+        .None => {}
+    }
+    let font = ctx.fonts.get_cloned(fidx) ?? ft_empty_font()
+    let gb = ft_raster_glyph(font, gid, rpx)
+    ctx.glyphs.push(gb)
+    let idx = ctx.glyphs.len() - 1u64
+    ctx.glyph_keys.insert(key, idx)
+    idx
 }
 
-pub fn draw_glyph_cell(mut f: Frame, m: Mat, code: u64, lx: f64, ly: f64, scale: f64, col: (u8, u8, u8, f64), blend: str) {
-    if mat_is_axis(m) {
-        let ox = m.e + m.a * lx
-        let oy = m.f + m.d * ly
-        let cw = (scale * m.a.abs()).max(1.0)
-        let chh = (scale * m.d.abs()).max(1.0)
-        for row in 0..8u64 {
-            for cidx in 0..8u64 {
-                if glyph_bit(code, row, cidx) {
-                    let px = (ox + cidx.to_f64() * cw).floor().to_i64()
-                    let py = (oy + row.to_f64() * chh).floor().to_i64()
-                    let spanx = imax((cw).ceil().to_i64(), 1i64)
-                    let spany = imax((chh).ceil().to_i64(), 1i64)
-                    for yy in 0..spany.to_u64() {
-                        for xx in 0..spanx.to_u64() {
-                            put_px(mut f, px + xx.to_i64(), py + yy.to_i64(), col, blend)
-                        }
-                    }
+pub fn glyph_cov_sample(gb: GlyphBitmap, fx: f64, fy: f64) -> f64 {
+    if gb.w == 0u64 || gb.h == 0u64 { return 0.0 }
+    let w = gb.w
+    let h = gb.h
+    let cx = fx.clamp(0.0, w.to_f64() - 1.0)
+    let cy = fy.clamp(0.0, h.to_f64() - 1.0)
+    let ix = cx.floor().to_i64()
+    let iy = cy.floor().to_i64()
+    let x0 = if ix < 0i64 { 0u64 } else if ix.to_u64() >= w { w - 1u64 } else { ix.to_u64() }
+    let y0 = if iy < 0i64 { 0u64 } else if iy.to_u64() >= h { h - 1u64 } else { iy.to_u64() }
+    let x1 = if x0 + 1u64 < w { x0 + 1u64 } else { w - 1u64 }
+    let y1 = if y0 + 1u64 < h { y0 + 1u64 } else { h - 1u64 }
+    let tx = cx - ix.to_f64()
+    let ty = cy - iy.to_f64()
+    let c00 = (gb.cov.get_cloned(y0 * w + x0) ?? 0u8).to_f64()
+    let c10 = (gb.cov.get_cloned(y0 * w + x1) ?? 0u8).to_f64()
+    let c01 = (gb.cov.get_cloned(y1 * w + x0) ?? 0u8).to_f64()
+    let c11 = (gb.cov.get_cloned(y1 * w + x1) ?? 0u8).to_f64()
+    let top = c00 * (1.0 - tx) + c10 * tx
+    let bot = c01 * (1.0 - tx) + c11 * tx
+    (top * (1.0 - ty) + bot * ty) / 255.0
+}
+
+pub fn draw_glyph_font(mut f: Frame, mut ctx: ImgCtx, fidx: u64, font: Font, cp: u64, pen_x: f64, baseline_y: f64, font_size: f64, m: Mat, col: (u8, u8, u8, f64), blend: str) needs { std.sys.Fs } {
+    if font_size <= 0.0 || col.3 <= 0.0 { return }
+    let gid = ft_glyph_id(font.clone(), cp)
+    let used_font = font.clone()
+    let used_idx = fidx
+    let mut_gid = gid
+    if mut_gid == 0u64 {
+        if cp == 32u64 || cp == 0u64 || cp == 9u64 || cp == 10u64 || cp == 13u64 || cp == 0xA0u64 { return }
+        // fall back to the embedded default font for characters missing in a custom font
+        let fidx2 = font_get(mut ctx, "".clone(), false)
+        let f2 = ctx.fonts.get_cloned(fidx2) ?? ft_empty_font()
+        let g2 = ft_glyph_id(f2.clone(), cp)
+        if g2 == 0u64 { return }
+        used_idx = fidx2
+        used_font = f2
+        mut_gid = g2
+    }
+    let sc = m.a.abs().max(m.b.abs()).max(m.c.abs()).max(m.d.abs())
+    if sc <= 0.0 { return }
+    let rpx = (font_size * sc).round().max(1.0).min(1024.0).to_u64()
+    let gi = glyph_cov_get(mut ctx, used_idx, mut_gid, rpx)
+    let gb = ctx.glyphs.get_cloned(gi) ?? GlyphBitmap {}
+    if gb.w == 0u64 || gb.h == 0u64 { return }
+    let ratio = font_size / rpx.to_f64()
+    let ox = pen_x + gb.x0.to_f64() * ratio
+    let oy = baseline_y + gb.y0.to_f64() * ratio
+    let bm = mat_mul(mat_mul(m.clone(), mat_translate(ox, oy)), mat_scale(ratio, ratio))
+    let inv = mat_inv(bm.clone()) ?? mat_identity()
+    let c0 = mat_apply(bm.clone(), 0.0, 0.0)
+    let c1 = mat_apply(bm.clone(), gb.w.to_f64(), 0.0)
+    let c2 = mat_apply(bm.clone(), 0.0, gb.h.to_f64())
+    let c3 = mat_apply(bm.clone(), gb.w.to_f64(), gb.h.to_f64())
+    let minx = c0.0.min(c1.0).min(c2.0).min(c3.0)
+    let maxx = c0.0.max(c1.0).max(c2.0).max(c3.0)
+    let miny = c0.1.min(c1.1).min(c2.1).min(c3.1)
+    let maxy = c0.1.max(c1.1).max(c2.1).max(c3.1)
+    let xa = minx.floor().max(0.0).to_i64()
+    let xb = maxx.ceil().min(f.w.to_f64()).to_i64()
+    let ya = miny.floor().max(0.0).to_i64()
+    let yb = maxy.ceil().min(f.h.to_f64()).to_i64()
+    if xb <= xa || yb <= ya { return }
+    let py = ya
+    let mut_py = ya
+    while mut_py < yb {
+        let px = xa
+        let mut_px = xa
+        while mut_px < xb {
+            let wy = mut_px.to_f64() + 0.5
+            let wy2 = mut_py.to_f64() + 0.5
+            let (u, v) = mat_apply(inv.clone(), wy, wy2)
+            if u >= 0.0 && u < gb.w.to_f64() && v >= 0.0 && v < gb.h.to_f64() {
+                let val = glyph_cov_sample(gb.clone(), u - 0.5, v - 0.5)
+                if val > 0.003 {
+                    put_px(mut f, mut_px, mut_py, (col.0, col.1, col.2, col.3 * val), blend.clone())
                 }
             }
+            mut_px = mut_px + 1i64
         }
-        return
-    }
-    // rotated: fill each set cell as a small quad
-    for row in 0..8u64 {
-        for cidx in 0..8u64 {
-            if glyph_bit(code, row, cidx) {
-                let x0 = lx + cidx.to_f64() * scale
-                let y0 = ly + row.to_f64() * scale
-                let corners = [(x0, y0), (x0 + scale, y0), (x0 + scale, y0 + scale), (x0, y0 + scale)]
-                let wpts: Vec<(f64, f64)> = Vec.new()
-                for c in corners { wpts.push(mat_apply(m, c.0, c.1)) }
-                let br = breaks_of(wpts.len())
-                let paint = Paint {}
-                paint.solid = .Some(col)
-                paint.inv = mat_identity()
-                paint.iw = 1.0
-                paint.ih = 1.0
-                fill_poly(mut f, wpts, br, true, paint, 1.0, blend)
-            }
-        }
+        mut_py = mut_py + 1i64
     }
 }
 
-pub fn draw_text_obj(mut f: Frame, o: Obj, st: OState, m: Mat, alpha: f64, t: f64, fps: f64) {
+// Draw a string at (x0, line_y) top-of-line coordinates; returns (new pen_x, new char_index).
+pub fn draw_text_run(mut f: Frame, mut ctx: ImgCtx, fidx: u64, font: Font, s: str, x0: f64, line_y: f64, font_size: f64, m: Mat, col: (u8, u8, u8, f64), blend: str, ls: f64, char_index_in: u64, visible_chars: u64) -> (f64, u64) needs { std.sys.Fs } {
+    let cps = ft_codepoints(s)
+    let baseline_y = line_y + ft_ascent_em(font.clone()) * font_size
+    let pen_x = x0
+    let mut_pen = x0
+    let char_index = char_index_in
+    let mut_ci = char_index_in
+    let prev_gid = 0u64
+    let has_prev = false
+    for cp in cps {
+        let gid = if font.ok { ft_glyph_id(font.clone(), cp) } else { 0u64 }
+        if mut_ci < visible_chars {
+            draw_glyph_font(mut f, mut ctx, fidx, font.clone(), cp, mut_pen, baseline_y, font_size, m.clone(), (col.0, col.1, col.2, col.3), blend.clone())
+        }
+        let adv = ft_adv_em(font.clone(), cp) * font_size
+        let kern = if font.ok && has_prev { ft_kern_units(font.clone(), prev_gid, gid) / font.upem.to_f64() * font_size } else { 0.0 }
+        mut_pen = mut_pen + adv + kern + ls
+        mut_ci = mut_ci + 1u64
+        prev_gid = gid
+        has_prev = true
+    }
+    let _ = pen_x
+    (mut_pen, mut_ci)
+}
+
+pub fn draw_text_obj(mut f: Frame, mut ctx: ImgCtx, o: Obj, st: OState, m: Mat, alpha: f64, t: f64, fps: f64) needs { std.sys.Fs } {
     let style = o.style.clone()
     let font_size = style.font_size
     if font_size < 0.0 { font_size = 32.0 }
@@ -1324,20 +1423,18 @@ pub fn draw_text_obj(mut f: Frame, o: Obj, st: OState, m: Mat, alpha: f64, t: f6
         seg_sizes.push(font_size)
         seg_cols.push(base_col)
     }
-    // full text for reveal counting
     let full = ""
     for s in seg_texts.clone() { full.push(s.clone()) }
-    let total_chars = full.len()
+    let cps_full = ft_codepoints(full.clone())
+    let total_chars = cps_full.len()
     let visible_chars = total_chars
     if o.has_tr {
         let p = if o.tr_dur > 0.0 { ((t - o.tr_start) / o.tr_dur).clamp(0.0, 1.0) } else { if t >= o.tr_start { 1.0 } else { 0.0 } }
         if o.tr_mode == "words" {
-            let tb = std.bytes.of_str(full.clone())
             let total_words = 0u64
             let in_w = false
-            for i in 0..tb.len() {
-                let ch = tb[i]
-                let ws = ch == 32u8 || ch == 10u8 || ch == 9u8 || ch == 13u8
+            for ch in cps_full.clone() {
+                let ws = ch == 32u64 || ch == 10u64 || ch == 9u64 || ch == 13u64
                 if !ws && !in_w { total_words = total_words + 1u64; in_w = true }
                 if ws { in_w = false }
             }
@@ -1350,9 +1447,9 @@ pub fn draw_text_obj(mut f: Frame, o: Obj, st: OState, m: Mat, alpha: f64, t: f6
                 let seen = 0u64
                 let in_w2 = false
                 let upto = 0u64
-                for i in 0..tb.len() {
-                    let ch = tb[i]
-                    let ws = ch == 32u8 || ch == 10u8 || ch == 9u8 || ch == 13u8
+                for i in 0..cps_full.len() {
+                    let ch = cps_full.get_cloned(i) ?? 0u64
+                    let ws = ch == 32u64 || ch == 10u64 || ch == 9u64 || ch == 13u64
                     if !ws && !in_w2 { seen = seen + 1u64; in_w2 = true }
                     if ws { in_w2 = false }
                     if seen <= vis_words { upto = i + 1u64 }
@@ -1362,53 +1459,42 @@ pub fn draw_text_obj(mut f: Frame, o: Obj, st: OState, m: Mat, alpha: f64, t: f6
         } else if o.tr_mode == "lines" {
             let lines_total = full.split("\n").len()
             let vis_lines = (p * lines_total.to_f64()).ceil()
-            // count chars through visible_lines lines
-            let cnt = 0u64
-            let seen_lines = 0u64
-            for ch in full.chars() {
-                let _ = ch
-                cnt = cnt + 1u64
-            }
-            let _ = seen_lines
-            if vis_lines >= lines_total.to_f64() { visible_chars = total_chars } else {
-                // approximate lines mode with character fraction of whole lines
+            if vis_lines >= lines_total.to_f64() {
+                visible_chars = total_chars
+            } else {
                 let upto = 0u64
                 let lc = 0u64
                 for line in full.split("\n") {
-                    if lc.to_f64() < vis_lines { upto = upto + line.len() + 1u64 }
+                    if lc.to_f64() < vis_lines { upto = upto + ft_codepoints(line.clone()).len() + 1u64 }
                     lc = lc + 1u64
                 }
                 visible_chars = umin(upto, total_chars)
             }
-            let _ = cnt
         } else {
             visible_chars = (p * total_chars.to_f64()).floor().to_u64()
             if p >= 1.0 { visible_chars = total_chars }
         }
     }
-    let scale0 = font_size / 8.0
     let line_h = font_size * style.line_height * 1.15
-    // text on a path: place glyphs along flattened path (axis-aligned glyphs)
+    // font selection (compile-time resolved path; default embedded Hack regular/bold)
+    let fidx = font_get(mut ctx, style.font_path.clone(), style.font_weight >= 600.0)
+    let font = ctx.fonts.get_cloned(fidx) ?? ft_empty_font()
+    // text on a path
     if o.text_path.len() > 0u64 {
         let (pts, _br) = flatten_path(o.text_path.clone())
-        draw_text_on_path(mut f, m, pts, full.clone(), font_size, style.letter_spacing, o.text_path_offset, base_col, alpha, o.blend.clone(), visible_chars)
+        draw_text_on_path(mut f, mut ctx, fidx, font.clone(), m, pts, full.clone(), font_size, style.letter_spacing, o.text_path_offset, base_col, alpha, o.blend.clone(), visible_chars)
         return
     }
-    // layout lines (explicit `size:` box, measured intrinsic box, or max_width when wrapping)
-    let box_w = if o.style.wrap && o.style.max_width > 0.0 { o.style.max_width } else { st.size.0 }
+    let box_w = if style.wrap && style.max_width > 0.0 { style.max_width } else { st.size.0 }
     let char_index = 0u64
     let line_y: f64 = 0.0
-    // NOTE: layout is per-segment sequential on the current line; span size
-    // changes use that segment's size. Newlines inside segments break lines.
     let pen_x: f64 = 0.0
-    let cur_line_w: f64 = compute_line_width(seg_texts.clone(), seg_sizes.clone(), style.letter_spacing, full.clone())
-    let _ = cur_line_w
     for si in 0..seg_texts.len() {
         let seg = seg_texts.get_cloned(si) ?? ""
         let ssize = seg_sizes.get_cloned(si) ?? font_size
         let scol = seg_cols.get_cloned(si) ?? base_col
-        let scale = ssize / 8.0
-        let adv = text_advance(ssize, style.letter_spacing)
+        let ls = style.letter_spacing
+        let col = (scol.0, scol.1, scol.2, scol.3 * alpha)
         let words = seg.split("\n")
         for wi in 0..words.len() {
             let word_line = words.get_cloned(wi) ?? ""
@@ -1416,8 +1502,7 @@ pub fn draw_text_obj(mut f: Frame, o: Obj, st: OState, m: Mat, alpha: f64, t: f6
                 line_y = line_y + line_h
                 pen_x = 0.0
             }
-            // alignment offset for this line, computed over the whole text on this line
-            let line_total_w = measure_text(word_line.clone(), ssize, style.letter_spacing)
+            let line_total_w = ft_width_px(font.clone(), word_line.clone(), ssize, ls)
             let start_x = 0.0
             if box_w > 0.0 {
                 if style.align == "center" { start_x = ((box_w - line_total_w) / 2.0).max(0.0) }
@@ -1425,63 +1510,43 @@ pub fn draw_text_obj(mut f: Frame, o: Obj, st: OState, m: Mat, alpha: f64, t: f6
             }
             if pen_x == 0.0 { pen_x = start_x }
             if style.wrap && box_w > 0.0 {
-                // simple word wrap within this segment line
                 let cur_x = pen_x
                 let wline_y = line_y
+                let space_w = ft_adv_em(font.clone(), 32u64) * ssize + ls
                 for word in word_line.split(" ") {
-                    let ww = measure_text(word.clone(), ssize, style.letter_spacing) + adv
+                    let ww = ft_width_px(font.clone(), word.clone(), ssize, ls) + space_w
                     if cur_x + ww > box_w && cur_x > start_x {
                         wline_y = wline_y + line_h
                         cur_x = start_x
                     }
-                    let wb = std.bytes.of_str(word.clone())
-                    for bi in 0..wb.len() {
-                        if char_index < visible_chars {
-                            draw_glyph_cell(mut f, m, wb[bi].to_u64(), cur_x, wline_y, scale, (scol.0, scol.1, scol.2, scol.3 * alpha), o.blend.clone())
-                        }
-                        char_index = char_index + 1u64
-                        cur_x = cur_x + adv
-                    }
-                    if char_index < visible_chars {
-                        draw_glyph_cell(mut f, m, 32u64, cur_x, wline_y, scale, (scol.0, scol.1, scol.2, 0.0), o.blend.clone())
-                    }
+                    let (nx, nci) = draw_text_run(mut f, mut ctx, fidx, font.clone(), word.clone(), cur_x, wline_y, ssize, m.clone(), col, o.blend.clone(), ls, char_index, visible_chars)
+                    cur_x = nx
+                    char_index = nci
+                    // space between words
                     char_index = char_index + 1u64
-                    cur_x = cur_x + adv
+                    cur_x = cur_x + space_w
                 }
                 pen_x = cur_x
                 line_y = wline_y
                 continue
             }
-            let wb = std.bytes.of_str(word_line.clone())
-            for bi in 0..wb.len() {
-                if char_index < visible_chars {
-                    draw_glyph_cell(mut f, m, wb[bi].to_u64(), pen_x, line_y, scale, (scol.0, scol.1, scol.2, scol.3 * alpha), o.blend.clone())
-                }
-                char_index = char_index + 1u64
-                pen_x = pen_x + adv
-            }
-        }
-        let _ = scale0
-        if style.align == "center" || style.align == "right" {
-            // subsequent segments continue after this one (pen_x already advanced)
+            let (nx, nci) = draw_text_run(mut f, mut ctx, fidx, font.clone(), word_line.clone(), pen_x, line_y, ssize, m.clone(), col, o.blend.clone(), ls, char_index, visible_chars)
+            pen_x = nx
+            char_index = nci
         }
     }
     let _ = fps
 }
 
 pub fn compute_line_width(_texts: Vec<str>, _sizes: Vec<f64>, _ls: f64, full: str) -> f64 {
-    full.len().to_f64()
+    ft_utf8_len(full).to_f64()
 }
 
-pub fn draw_text_on_path(mut f: Frame, m: Mat, pts: Vec<(f64, f64)>, text: str, font_size: f64, ls: f64, offset: f64, col: (u8, u8, u8, f64), alpha: f64, blend: str, visible_chars: u64) {
+pub fn draw_text_on_path(mut f: Frame, mut ctx: ImgCtx, fidx: u64, font: Font, m: Mat, pts: Vec<(f64, f64)>, text: str, font_size: f64, ls: f64, offset: f64, col: (u8, u8, u8, f64), alpha: f64, blend: str, visible_chars: u64) needs { std.sys.Fs } {
     if pts.len() < 2u64 { return }
-    let adv = text_advance(font_size, ls)
-    let scale = font_size / 8.0
-    let bytes = std.bytes.of_str(text)
+    let cps = ft_codepoints(text)
     let dist = offset
-    let seg = 0u64
-    let seg_remain_start = 0.0
-    // precompute segment lengths in a small vec
+    let mut_dist = offset
     let lens: Vec<f64> = Vec.new()
     for i in 1..pts.len() {
         let a = pts.get_cloned(i - 1u64) ?? (0.0, 0.0)
@@ -1491,17 +1556,19 @@ pub fn draw_text_on_path(mut f: Frame, m: Mat, pts: Vec<(f64, f64)>, text: str, 
         lens.push((dx * dx + dy * dy).sqrt())
     }
     let char_i = 0u64
-    for ci in 0..bytes.len() {
+    let prev_gid = 0u64
+    let has_prev = false
+    for ci in 0..cps.len() {
         if char_i >= visible_chars { break }
-        // advance dist along path
-        let d = dist
+        let cp = cps.get_cloned(ci) ?? 0u64
+        let d = mut_dist
         let sgi = 0u64
         let acc = 0.0
         let found = false
-        for _k in 0..lens.len() {
-            let sl = lens.get_cloned(_k) ?? 0.0
+        for k in 0..lens.len() {
+            let sl = lens.get_cloned(k) ?? 0.0
             if d <= acc + sl {
-                sgi = _k
+                sgi = k
                 found = true
                 break
             }
@@ -1514,14 +1581,16 @@ pub fn draw_text_on_path(mut f: Frame, m: Mat, pts: Vec<(f64, f64)>, text: str, 
         let tt = (d - acc) / sl
         let px = a.0 + (b.0 - a.0) * tt
         let py = a.1 + (b.1 - a.1) * tt
-        draw_glyph_cell(mut f, m, bytes[ci].to_u64(), px, py - font_size * 0.8, scale, (col.0, col.1, col.2, col.3 * alpha), blend.clone())
-        dist = dist + adv
+        draw_glyph_font(mut f, mut ctx, fidx, font.clone(), cp, px, py, font_size, m.clone(), (col.0, col.1, col.2, col.3 * alpha), blend.clone())
+        let gid = if font.ok { ft_glyph_id(font.clone(), cp) } else { 0u64 }
+        let adv = ft_adv_em(font.clone(), cp) * font_size
+        let kern = if font.ok && has_prev { ft_kern_units(font.clone(), prev_gid, gid) / font.upem.to_f64() * font_size } else { 0.0 }
+        mut_dist = mut_dist + adv + kern + ls
+        prev_gid = gid
+        has_prev = true
         char_i = char_i + 1u64
-        seg = sgi
-        seg_remain_start = acc
     }
-    let _ = seg
-    let _ = seg_remain_start
+    let _ = dist
 }
 
 // ---- effects ----
@@ -1954,7 +2023,7 @@ pub fn draw_object(mut f: Frame, ctx: ImgCtx, o: Obj, parent: Mat, t: f64, fps: 
         return ctx
     }
     if tname == "text" {
-        draw_text_obj(mut f, o, st2.clone(), world, my_alpha, t, fps)
+        draw_text_obj(mut f, mut ctx, o, st2.clone(), world, my_alpha, t, fps)
         for child in o.children {
             ctx = draw_object(mut f, ctx.clone(), child, world, t, fps, dur, palette, my_alpha)
         }

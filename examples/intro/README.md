@@ -34,11 +34,10 @@ done
 python3 gen_sfx.py
 python3 build_audio.py
 
-# 3. Render picture and mux audio (from repository root)
+# 3. Render picture + audio natively (from repository root; no ffmpeg needed)
 motionblood render examples/intro/video.yaml --timeline film \
   --output out/intro --format ppm --mp4
-ffmpeg -y -i out/intro/final.mp4 -i examples/intro/assets/intro_audio.wav \
-  -c:v copy -c:a aac -b:a 192k -shortest out/intro/intro.mp4
+# the timeline's audio asset (assets/intro_audio.wav) is muxed into final.mp4
 ```
 
 Or simply run [`render.sh`](render.sh) from the repository root.
@@ -49,5 +48,5 @@ Files:
 - `gen_voice.py` — Speechify TTS generation
 - `gen_sfx.py` — original SFX + 120 BPM score synthesis
 - `build_audio.py` — final 30.0s stereo mix (`assets/intro_audio.wav`)
-- `vector_text.py` — converts copy to crisp TTF vector paths (DejaVu Sans Bold display, Space Grotesk body, Space Mono code) so the film uses real typography instead of the bitmap font
+- `vector_text.py` — legacy helper from the bitmap-font era; MotionBlood now renders TrueType fonts natively (embedded MIT Hack default, user `.ttf` via `assets`/`fonts:`)
 - `assets/` — voice takes, WAV stems, SFX, final mix

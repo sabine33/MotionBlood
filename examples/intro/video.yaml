@@ -24,6 +24,16 @@ project:
     defaults:
       color: '#f8fafc'
       font_size: 32
+assets:
+  intro_audio:
+    type: audio
+    src: assets/intro_audio.wav
+    preload: false
+    metadata:
+      role: score
+      gain_db: '0'
+      fade_in: '0'
+      fade_out: '0'
 compositions:
 - id: hook
   duration: 4.0s
@@ -4036,3 +4046,10 @@ timelines:
       composition: cta
       start: 22.5s
       duration: 7.5s
+  - id: music
+    order: 1
+    clips:
+    - id: score
+      asset: intro_audio
+      start: 0s
+      duration: 30s

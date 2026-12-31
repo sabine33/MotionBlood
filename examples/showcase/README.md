@@ -28,15 +28,18 @@ motionblood render examples/showcase/orbital/video.yaml --composition main \
   --output out/orbital --format ppm --mp4
 ```
 
-MotionBlood renders silent picture; original synthesized scores live in each
-film's `assets/*.wav` and can be muxed with ffmpeg if desired.
+Original synthesized scores live in each film's `assets/*.wav` and are muxed
+natively into `final.mp4` (PCM audio track) when you render with `--mp4` —
+no ffmpeg needed.
 
 ## Fonts
 
 Open fonts are bundled under [`assets/fonts/`](assets/fonts/) with their SIL
 Open Font License texts (Instrument Serif, Space Grotesk, Space Mono,
-Unbounded). MotionBlood's embedded bitmap font is used for rendering; the
-font registry entries are kept for schema compatibility.
+Unbounded). MotionBlood renders them natively via its built-in TrueType
+engine; `font: '@serif'`, `@mono`, `@display`, etc. resolve through `assets:`
+and the font registry. Without a font, text uses the embedded MIT Hack
+default.
 
 ## Regenerating projects and scores
 

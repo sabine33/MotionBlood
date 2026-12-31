@@ -21,8 +21,7 @@ a custom red-focused VFX design.
 ```bash
 motionblood render examples/intro/video.yaml --timeline film \
   --output out/intro --format ppm --mp4
-ffmpeg -y -i out/intro/final.mp4 -i examples/intro/assets/intro_audio.wav \
-  -c:v copy -c:a aac -b:a 192k -shortest out/intro/intro.mp4
+# The timeline's audio asset is muxed natively into final.mp4 (no ffmpeg).
 ```
 
 The rendered film lives at [`intro/intro.mp4`](intro/intro.mp4); the full
@@ -84,8 +83,8 @@ motionblood render examples/showcase/orbital/video.yaml --composition main \
   --output out/orbital --format ppm --mp4
 ```
 
-MotionBlood renders silent MP4s; the original synthesized `.wav` score assets
-are included so you can mux them with ffmpeg if you want sound.
+Original synthesized `.wav` score assets are included and are muxed natively
+into `final.mp4` (PCM audio track) by `--mp4` — no ffmpeg needed.
 
 ## Feature examples
 

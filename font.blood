@@ -1,151 +1,932 @@
 namespace motionblood
 
-// Embedded 8x8 bitmap font (U+0000..U+007F), derived from the public-domain
-// font8x8_basic map by Daniel Hepper (based on IBM public-domain VGA fonts).
-// Bytes are row-major: byte `row` of glyph `code`, bit `col` (LSB = leftmost column).
+// Native TrueType font engine (no external libraries).
+//  - Embedded default font: Hack (MIT License, Source Foundry) regular + bold,
+//    subset to Latin-1, general punctuation, arrows, math signs and box drawing.
+//    See THIRD_PARTY_NOTICES.md / licenses/Hack-LICENSE.md.
+//  - User fonts: any TrueType (.ttf, glyf + cmap format 4/12) file can be
+//    supplied through `assets:` (type: font), `fonts:` registry,
+//    `style.font` / `style.font_family` / `style.font_weight`.
+//  - Glyph outlines are parsed from `glyf` (simple + compound glyphs),
+//    quadratic curves are flattened and rasterized with analytic horizontal
+//    coverage + vertical supersampling into 8-bit coverage masks. Rendering
+//    caches masks per (font, glyph, pixel size) in ImgCtx.
 
-const GLYPHS: [u8; 1024] = [
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    24u8, 60u8, 60u8, 24u8, 24u8, 0u8, 24u8, 0u8,
-    54u8, 54u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    54u8, 54u8, 127u8, 54u8, 127u8, 54u8, 54u8, 0u8,
-    12u8, 62u8, 3u8, 30u8, 48u8, 31u8, 12u8, 0u8,
-    0u8, 99u8, 51u8, 24u8, 12u8, 102u8, 99u8, 0u8,
-    28u8, 54u8, 28u8, 110u8, 59u8, 51u8, 110u8, 0u8,
-    6u8, 6u8, 3u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    24u8, 12u8, 6u8, 6u8, 6u8, 12u8, 24u8, 0u8,
-    6u8, 12u8, 24u8, 24u8, 24u8, 12u8, 6u8, 0u8,
-    0u8, 102u8, 60u8, 255u8, 60u8, 102u8, 0u8, 0u8,
-    0u8, 12u8, 12u8, 63u8, 12u8, 12u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 12u8, 12u8, 6u8,
-    0u8, 0u8, 0u8, 63u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 12u8, 12u8, 0u8,
-    96u8, 48u8, 24u8, 12u8, 6u8, 3u8, 1u8, 0u8,
-    62u8, 99u8, 115u8, 123u8, 111u8, 103u8, 62u8, 0u8,
-    12u8, 14u8, 12u8, 12u8, 12u8, 12u8, 63u8, 0u8,
-    30u8, 51u8, 48u8, 28u8, 6u8, 51u8, 63u8, 0u8,
-    30u8, 51u8, 48u8, 28u8, 48u8, 51u8, 30u8, 0u8,
-    56u8, 60u8, 54u8, 51u8, 127u8, 48u8, 120u8, 0u8,
-    63u8, 3u8, 31u8, 48u8, 48u8, 51u8, 30u8, 0u8,
-    28u8, 6u8, 3u8, 31u8, 51u8, 51u8, 30u8, 0u8,
-    63u8, 51u8, 48u8, 24u8, 12u8, 12u8, 12u8, 0u8,
-    30u8, 51u8, 51u8, 30u8, 51u8, 51u8, 30u8, 0u8,
-    30u8, 51u8, 51u8, 62u8, 48u8, 24u8, 14u8, 0u8,
-    0u8, 12u8, 12u8, 0u8, 0u8, 12u8, 12u8, 0u8,
-    0u8, 12u8, 12u8, 0u8, 0u8, 12u8, 12u8, 6u8,
-    24u8, 12u8, 6u8, 3u8, 6u8, 12u8, 24u8, 0u8,
-    0u8, 0u8, 63u8, 0u8, 0u8, 63u8, 0u8, 0u8,
-    6u8, 12u8, 24u8, 48u8, 24u8, 12u8, 6u8, 0u8,
-    30u8, 51u8, 48u8, 24u8, 12u8, 0u8, 12u8, 0u8,
-    62u8, 99u8, 123u8, 123u8, 123u8, 3u8, 30u8, 0u8,
-    12u8, 30u8, 51u8, 51u8, 63u8, 51u8, 51u8, 0u8,
-    63u8, 102u8, 102u8, 62u8, 102u8, 102u8, 63u8, 0u8,
-    60u8, 102u8, 3u8, 3u8, 3u8, 102u8, 60u8, 0u8,
-    31u8, 54u8, 102u8, 102u8, 102u8, 54u8, 31u8, 0u8,
-    127u8, 70u8, 22u8, 30u8, 22u8, 70u8, 127u8, 0u8,
-    127u8, 70u8, 22u8, 30u8, 22u8, 6u8, 15u8, 0u8,
-    60u8, 102u8, 3u8, 3u8, 115u8, 102u8, 124u8, 0u8,
-    51u8, 51u8, 51u8, 63u8, 51u8, 51u8, 51u8, 0u8,
-    30u8, 12u8, 12u8, 12u8, 12u8, 12u8, 30u8, 0u8,
-    120u8, 48u8, 48u8, 48u8, 51u8, 51u8, 30u8, 0u8,
-    103u8, 102u8, 54u8, 30u8, 54u8, 102u8, 103u8, 0u8,
-    15u8, 6u8, 6u8, 6u8, 70u8, 102u8, 127u8, 0u8,
-    99u8, 119u8, 127u8, 127u8, 107u8, 99u8, 99u8, 0u8,
-    99u8, 103u8, 111u8, 123u8, 115u8, 99u8, 99u8, 0u8,
-    28u8, 54u8, 99u8, 99u8, 99u8, 54u8, 28u8, 0u8,
-    63u8, 102u8, 102u8, 62u8, 6u8, 6u8, 15u8, 0u8,
-    30u8, 51u8, 51u8, 51u8, 59u8, 30u8, 56u8, 0u8,
-    63u8, 102u8, 102u8, 62u8, 54u8, 102u8, 103u8, 0u8,
-    30u8, 51u8, 7u8, 14u8, 56u8, 51u8, 30u8, 0u8,
-    63u8, 45u8, 12u8, 12u8, 12u8, 12u8, 30u8, 0u8,
-    51u8, 51u8, 51u8, 51u8, 51u8, 51u8, 63u8, 0u8,
-    51u8, 51u8, 51u8, 51u8, 51u8, 30u8, 12u8, 0u8,
-    99u8, 99u8, 99u8, 107u8, 127u8, 119u8, 99u8, 0u8,
-    99u8, 99u8, 54u8, 28u8, 28u8, 54u8, 99u8, 0u8,
-    51u8, 51u8, 51u8, 30u8, 12u8, 12u8, 30u8, 0u8,
-    127u8, 99u8, 49u8, 24u8, 76u8, 102u8, 127u8, 0u8,
-    30u8, 6u8, 6u8, 6u8, 6u8, 6u8, 30u8, 0u8,
-    3u8, 6u8, 12u8, 24u8, 48u8, 96u8, 64u8, 0u8,
-    30u8, 24u8, 24u8, 24u8, 24u8, 24u8, 30u8, 0u8,
-    8u8, 28u8, 54u8, 99u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 255u8,
-    12u8, 12u8, 24u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 30u8, 48u8, 62u8, 51u8, 110u8, 0u8,
-    7u8, 6u8, 6u8, 62u8, 102u8, 102u8, 59u8, 0u8,
-    0u8, 0u8, 30u8, 51u8, 3u8, 51u8, 30u8, 0u8,
-    56u8, 48u8, 48u8, 62u8, 51u8, 51u8, 110u8, 0u8,
-    0u8, 0u8, 30u8, 51u8, 63u8, 3u8, 30u8, 0u8,
-    28u8, 54u8, 6u8, 15u8, 6u8, 6u8, 15u8, 0u8,
-    0u8, 0u8, 110u8, 51u8, 51u8, 62u8, 48u8, 31u8,
-    7u8, 6u8, 54u8, 110u8, 102u8, 102u8, 103u8, 0u8,
-    12u8, 0u8, 14u8, 12u8, 12u8, 12u8, 30u8, 0u8,
-    48u8, 0u8, 48u8, 48u8, 48u8, 51u8, 51u8, 30u8,
-    7u8, 6u8, 102u8, 54u8, 30u8, 54u8, 103u8, 0u8,
-    14u8, 12u8, 12u8, 12u8, 12u8, 12u8, 30u8, 0u8,
-    0u8, 0u8, 51u8, 127u8, 127u8, 107u8, 99u8, 0u8,
-    0u8, 0u8, 31u8, 51u8, 51u8, 51u8, 51u8, 0u8,
-    0u8, 0u8, 30u8, 51u8, 51u8, 51u8, 30u8, 0u8,
-    0u8, 0u8, 59u8, 102u8, 102u8, 62u8, 6u8, 15u8,
-    0u8, 0u8, 110u8, 51u8, 51u8, 62u8, 48u8, 120u8,
-    0u8, 0u8, 59u8, 110u8, 102u8, 6u8, 15u8, 0u8,
-    0u8, 0u8, 62u8, 3u8, 30u8, 48u8, 31u8, 0u8,
-    8u8, 12u8, 62u8, 12u8, 12u8, 44u8, 24u8, 0u8,
-    0u8, 0u8, 51u8, 51u8, 51u8, 51u8, 110u8, 0u8,
-    0u8, 0u8, 51u8, 51u8, 51u8, 30u8, 12u8, 0u8,
-    0u8, 0u8, 99u8, 107u8, 127u8, 127u8, 54u8, 0u8,
-    0u8, 0u8, 99u8, 54u8, 28u8, 54u8, 99u8, 0u8,
-    0u8, 0u8, 51u8, 51u8, 51u8, 62u8, 48u8, 31u8,
-    0u8, 0u8, 63u8, 25u8, 12u8, 38u8, 63u8, 0u8,
-    56u8, 12u8, 12u8, 7u8, 12u8, 12u8, 56u8, 0u8,
-    24u8, 24u8, 24u8, 0u8, 24u8, 24u8, 24u8, 0u8,
-    7u8, 12u8, 12u8, 56u8, 12u8, 12u8, 7u8, 0u8,
-    110u8, 59u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-    0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
-]
+// ---- default font metrics (Hack Regular/Bold, upem 2048) ----
 
-/// One pixel of a glyph: `row`/`col` in 0..8.
-pub fn glyph_bit(code: u64, row: u64, col: u64) -> bool {
-    if code >= 128u64 || row >= 8u64 || col >= 8u64 { return false }
-    let b = GLYPHS[code * 8u64 + row].to_u64()
-    b & (1u64 << col) != 0u64
+const FT_HACK_ADV: f64 = 0.60205078125
+const FT_HACK_ASC: f64 = 0.92822265625
+const FT_HACK_DESC: f64 = 0.23583984375
+
+pub fn ft_default_adv_em() -> f64 { FT_HACK_ADV }
+pub fn ft_default_ascent_em() -> f64 { FT_HACK_ASC }
+pub fn ft_default_descent_em() -> f64 { FT_HACK_DESC }
+
+// ---- small numeric helpers ----
+
+pub fn ft_umin(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
+pub fn ft_umax(a: u64, b: u64) -> u64 { if a > b { a } else { b } }
+pub fn ft_imax(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
+pub fn ft_imin(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
+pub fn ft_iabs(a: i64) -> i64 { if a < 0i64 { -a } else { a } }
+pub fn ft_fabs(a: f64) -> f64 { if a < 0.0 { -a } else { a } }
+
+// ---- big-endian readers ----
+
+pub fn ft_u16(d: Vec<u8>, off: u64) -> u64 {
+    if off + 1u64 >= d.len() { return 0u64 }
+    (d[off].to_u64() << 8u64) | d[off + 1u64].to_u64()
 }
 
-test "glyph A has ink and space is empty" {
-    assert glyph_bit(65u64, 0u64, 0u64) == false
-    let any = false
-    for r in 0..8u64 { for c in 0..8u64 { if glyph_bit(65u64, r, c) { any = true } } }
-    assert any
-    for r in 0..8u64 { for c in 0..8u64 { assert !glyph_bit(32u64, r, c) } }
+pub fn ft_i16(d: Vec<u8>, off: u64) -> i64 {
+    let v = ft_u16(d.clone(), off)
+    if v >= 32768u64 { v.to_i64() - 65536i64 } else { v.to_i64() }
+}
+
+pub fn ft_i8(d: Vec<u8>, off: u64) -> i64 {
+    if off >= d.len() { return 0i64 }
+    let v = d[off].to_u64()
+    if v >= 128u64 { v.to_i64() - 256i64 } else { v.to_i64() }
+}
+
+pub fn ft_u32(d: Vec<u8>, off: u64) -> u64 {
+    if off + 3u64 >= d.len() { return 0u64 }
+    (d[off].to_u64() << 24u64) | (d[off + 1u64].to_u64() << 16u64) | (d[off + 2u64].to_u64() << 8u64) | d[off + 3u64].to_u64()
+}
+
+pub fn ft_find_table(d: Vec<u8>, tag: u64) -> (u64, u64) {
+    let n = ft_u16(d.clone(), 4u64)
+    for i in 0..n {
+        let rec = 12u64 + i * 16u64
+        if ft_u32(d.clone(), rec) == tag {
+            return (ft_u32(d.clone(), rec + 8u64), ft_u32(d.clone(), rec + 12u64))
+        }
+    }
+    (0u64, 0u64)
+}
+
+// ---- font struct ----
+
+pub struct Font {
+    data: Vec<u8> = Vec.new()
+    ok: bool = false
+    upem: u64 = 1000u64
+    asc: i64 = 800i64
+    desc: i64 = -200i64
+    num_glyphs: u64 = 0u64
+    loca_off: u64 = 0u64
+    loca_long: bool = false
+    glyf_off: u64 = 0u64
+    glyf_len: u64 = 0u64
+    hmtx_off: u64 = 0u64
+    num_hm: u64 = 0u64
+    cmap_sub: u64 = 0u64
+    cmap_fmt: u64 = 0u64
+    kern_off: u64 = 0u64
+    kern_n: u64 = 0u64
+}
+
+pub fn ft_parse(data: Vec<u8>) -> Font {
+    let f = Font {}
+    if data.len() < 64u64 { return f }
+    let sfnt = ft_u32(data.clone(), 0u64)
+    let is_ttf = sfnt == 0x00010000u64 || sfnt == 0x74727565u64
+    if !is_ttf { return f }
+    let head = ft_find_table(data.clone(), 0x68656164u64)   // head
+    let maxp = ft_find_table(data.clone(), 0x6D617870u64)   // maxp
+    let hhea = ft_find_table(data.clone(), 0x68686561u64)   // hhea
+    let hmtx = ft_find_table(data.clone(), 0x686D7478u64)   // hmtx
+    let glyf = ft_find_table(data.clone(), 0x676C7966u64)   // glyf
+    let loca = ft_find_table(data.clone(), 0x6C6F6361u64)   // loca
+    let cmap = ft_find_table(data.clone(), 0x636D6170u64)   // cmap
+    if head.0 == 0u64 || maxp.0 == 0u64 || hhea.0 == 0u64 || hmtx.0 == 0u64 || glyf.0 == 0u64 || loca.0 == 0u64 {
+        return f
+    }
+    f.data = data.clone()
+    f.upem = ft_u16(data.clone(), head.0 + 18u64)
+    if f.upem == 0u64 { f.upem = 1000u64 }
+    f.loca_long = ft_i16(data.clone(), head.0 + 50u64) != 0i64
+    f.num_glyphs = ft_u16(data.clone(), maxp.0 + 4u64)
+    f.asc = ft_i16(data.clone(), hhea.0 + 4u64)
+    f.desc = ft_i16(data.clone(), hhea.0 + 6u64)
+    if f.asc <= 0i64 { f.asc = (f.upem / 5u64 * 4u64).to_i64() }
+    if f.desc >= 0i64 { f.desc = -((f.upem / 5u64).to_i64()) }
+    f.num_hm = ft_u16(data.clone(), hhea.0 + 34u64)
+    if f.num_hm == 0u64 { f.num_hm = 1u64 }
+    f.hmtx_off = hmtx.0
+    f.loca_off = loca.0
+    f.glyf_off = glyf.0
+    f.glyf_len = glyf.1
+    // pick the best cmap subtable
+    if cmap.0 != 0u64 {
+        let n = ft_u16(data.clone(), cmap.0 + 2u64)
+        let best = 0u64
+        let best_score = 0u64
+        for i in 0..n {
+            let rec = cmap.0 + 4u64 + i * 8u64
+            let plat = ft_u16(data.clone(), rec)
+            let enc = ft_u16(data.clone(), rec + 2u64)
+            let sub = cmap.0 + ft_u32(data.clone(), rec + 4u64)
+            let fmt = ft_u16(data.clone(), sub)
+            let score = 0u64
+            if fmt == 12u64 {
+                score = 400u64
+                if plat == 3u64 && enc == 10u64 { score = 460u64 }
+                if plat == 0u64 && enc == 4u64 { score = 450u64 }
+                if plat == 0u64 && enc == 6u64 { score = 455u64 }
+            } else if fmt == 4u64 {
+                score = 300u64
+                if plat == 3u64 && enc == 1u64 { score = 360u64 }
+                if plat == 0u64 && enc == 3u64 { score = 350u64 }
+            } else if fmt == 6u64 {
+                score = 200u64
+            } else if fmt == 0u64 {
+                score = 100u64
+            }
+            if score > best_score {
+                best_score = score
+                best = sub
+                f.cmap_fmt = fmt
+            }
+        }
+        f.cmap_sub = best
+    }
+    // optional `kern` format 0 table (horizontal pair kerning)
+    let kern = ft_find_table(data.clone(), 0x6B65726Eu64)
+    if kern.0 != 0u64 {
+        let nt = ft_u16(data.clone(), kern.0 + 2u64)
+        let p = kern.0 + 4u64
+        let mut_p = p
+        for _i in 0..nt {
+            let length = ft_u16(data.clone(), mut_p + 2u64)
+            let cov = ft_u16(data.clone(), mut_p + 4u64)
+            let fmt = cov >> 8u64
+            if fmt == 0u64 {
+                f.kern_off = mut_p + 14u64
+                f.kern_n = ft_u16(data.clone(), mut_p + 6u64)
+                break
+            }
+            if length == 0u64 { break }
+            mut_p = mut_p + length
+        }
+    }
+    f.ok = true
+    f
+}
+
+pub fn ft_load_file(path: str) -> Font needs { std.sys.Fs } {
+    let bytes = try { std.sys.Fs.read(path)? } catch { _ => return Font {} }
+    ft_parse(bytes)
+}
+
+pub fn ft_empty_font() -> Font { Font {} }
+
+// ---- embedded default font (base64(zlib(subset Hack TTF))) ----
+
+const HACK_R_0: str = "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"
+const HACK_R_1: str = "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"
+const HACK_R_2: str = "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"
+const HACK_R_3: str = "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"
+const HACK_R_4: str = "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"
+const HACK_R_5: str = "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"
+const HACK_R_6: str = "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"
+const HACK_R_7: str = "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"
+const HACK_R_8: str = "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"
+const HACK_R_9: str = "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"
+const HACK_R_10: str = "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"
+const HACK_R_11: str = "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"
+const HACK_R_12: str = "2ZPsDWar7C7GN2/P7EJTpdmblZzWXE3RNWMHZt1qtQwsjzPWzP/pa1t22jTlqXVZKT++D3F6G9jNjDMrkAyMBHG4LwnOqGFxRg3L48SZxVzgqVijWBRDYNCp4tSxuEHguRvs4Ge3h76nwkymJ0wm/y7GcuZt+Ch5Q4+bnjShn/2HhBH8/gkTmrUN9jDj9H4ikS/Bn9BKPmsbHhf/0vsPfXQYUb0N7EAYrZ2ywLSQWGxt9NzJBwkQFbAY+o4IXQeJBdaGn1bMlJKzVPwEFxafdyAYagK5iiNIGxiImetw4IHIrLRt8q3AzPDIv/5xVHjsfuHRVpIXPA0CbDFqRYsRgTr5ID2XSj8I9x8RfiUcexzrDfy05LWXNj8ahmX1mMKtaKi3aWl+qv5+WHf0H/860or3QhtchejYhayMEvHgMQoHBqgVxPhtkewcCBpwVSt5Zt6Mz9sfU08lZapt9MnJ6xnL/dQjhwX8UJ42KpUZp/54MW+ArAr1RwzPbvAgU8jMRxzG/UIurYcX4uNjHsLdsEvYvxo/L2i1sB92rBZ+LByADtgBu9ag9/hFOLAWXyPS1YHo+hbytrJ9mQo54mwtBNUMxOc2OMkaSyKECkdsAR6HEDC3aLEmx0l/Xq8tx+LFUV8Djzc2ApNed+AlWHvUL1DXf7nuwHHhkaMU5x//esfrhz86BAsHTyGOEl5AlLSgNXoI6XY90u5uUIp8vudwHYGvIwnJmmQk/xIhz7ohx5MEGlIfIYeUDAJW7AoeSKKRekWMMPWzfKkphigIaqp89bPqczwppamlZlOUy+BSyADiMVwW52utA3WwTl8XVWeoczUk1iXVJde56zx12XU5dVV11XU1cxM7kzqT57q3gq1wm2ybfJtiq35r1FbDNtO2hG3mra6tiVuTtiZvdW/2bM7enLO5anP15ppkqeJAbGSULca6DGfVY0w1Usa8a526NJB1LjXFFHNkYXfF6uSO+bcu9BUWpKZFR3ckX1nZ4DUk5ObVNubk5kSVCV8w689cR1fe0LFw/i0LN3XFWpUxqRndWxpyc5bWNyxZQsdkJnfc0Hnr3Ojo1LT8glk3dCRnXZ9jKE+uR5NkNzflRJmEW+CjK4W5QmFHx9auW+Z1xebG5M0qXZ3RcX1uTkPD0iVNjUsA2jfik6buABqAOyN4QR3oACvBMt8SK1orO5TjfnzSGoVDKkxcIx6ySiiXsfIhtUJF4+SmSC6CJivV1dlQn5/ndOgQs40Mda7sWtkyr76joaPMl1eXX5ee6vA6vXExWrPOrJQDDdRopC5t044juSlyiY3bxfSJQAQyQH3LtDRc8TNH1lR9DFkRS1buVM0MJ1UCwYTSYefcec6Roqvn2tPrrptTmZnRW1GZkdlzhNG5zvwLwpJhx5x5c9eWDjvmzXWOUMkTc+amOOeNlyxxJiXNdYz426oWZ+qKHRXpuvj0TOqwo1gfbUAf2O3F+oyo2Ey6LdU1b3xinjNlrn1kVvOmhonMjMqK3ozMyqoe4QV4b4/Q438p1Tn3mqvnzUl1zBu/qsWZNn/eeOmQc16qM2kkH78fX1xVlYmG15U4K7Iy46JiShLw+zh9RnVCcWymuMdXoj2+C0kLH9lhNpIG1ELj4ln8HLoBqUUWxTZMmei+iFFmlB1VjCo3MBtYLsDgWH6RChSkvnVCBXz6fnx4dj+Vegg+LVQcEiqC0n8X0X9uX2LoPIDlKHZASiDmR/j6wEETFiahg2OBHDqBUEGk375DcLbw+CHh0UOHQvkSPz3BDBYhubAKbADjvitNiC/NuKNSkC/VkFJJfIlAiAynlApWOaSP0IVpWYWC6ZbLNCJvrlk9MtzZYbVgxTwxvnrDmg0rlg2vGlnVt7hjqHNo3pzqytJiT2aSy7LIuij0wQJRIo9KezrAoDP4U2sN2fO5QaYkfwbvslmDDdilx+uKvdinRIPlPH9DU/N19fXXzcGvm5oqF/dWlWdkLn6ccOt9g9tKl1X0VsoYnpWz"
+const HACK_R_13: str = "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"
+const HACK_R_14: str = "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"
+const HACK_R_15: str = "41LIWLWMMNzxGfoicB3KKa2Q2+bpa/AWeK+1rpLT/IGYs28OgZhSCNaQ5JSJ3vZODZqa6NATmRYCsD6OgHZVB+QV3YK+acCE9x/Kf0vHy3+BEBor65cm/+OD+Z9oOyYF9lLlf3ww/6Hxj21h/2gJiA+VAB3CS2R3RXzw7gro+rU55gq6k3h+UMCXKGtCMeOsM4jhiWY0QWjldvj30LcQRgsZ1UHcRivwa4OZTVYPThggmKjp68RUwfsvGTMEEtJDVkhpA5JlDV5CakaPA2noe9CQDEiDNjXp5AwBlWQTjSmgaB2ZaaiYxK4vCek/fEeNNPeQmBJCfefKpcLz+LE8J+F8f69uo18yPI8fy3MC9YOXLXb/pdDSg7ke3NZpJGWZG1Vwr4o63j4WvVORecLuY4m3zne9JHb2QZ2NQfv6guo0UA87H4vzbg0W8oSbj50vdYVQaDQOBelutOhcqvPj7SWMN6oQewkTcR5Cl8qLtVeROKW9h72G3Kz4CfNJjv9ER2Uw6pPlkxRHMf42GHVR+WSlo84ofX41eJVCDjRws4eOWLgdI0YK7hiRo5SJXx6zk8WymIZr2mS57D/ROA5ciortm+PCh87kcKsnMkWsnoDyUMR23AleDtNz0Yhcn5qeK7ouc7z6Ke2UjTd3ykqbjn16O3UzxKLi62iymVt1/7ESI5uohCrgFiNdEpl/sMQE9Sk4v2GKzKcmMeYMAHFMFxnrfndj95XsK/FsnvH34Qanjtn7PmEp3kxzBzwtJjeYGcfd0Roffhu8MCKC9sGHYKMKe0DnY9i9ZMGp4bAZvxTEBlNpL9kYmQi/K8tQJOE29b8c1BNfUt8ixIcHW1pyFwp35zhwd54X7s7zwL1N083kMeTOMIVHNIPgjygu6S8/dKtZDOIvfagzTKh1dRwEtgXuGPZlAff0EI1ho4/KOpndPmDXwZ8+Npmw0POknLcc+t4Sku3MHkb1bLMZ4hMpl4nwcAvdSoL+xW2VoIC7zlRAjcGyH8O+ZuyypWkefaeshgBprCMIsRk4KaUZmfCERzpCOgS385TlzRJ4iUxBJeL+3GYbbslcMwY793yjl6LJLZ1p1LIbw2qkGHZfENc0PCuadsszpHZHCNfGJI/HtXHKAcQMrqF8ItvMrNYuYwzb6LxzSxOqM213VFmNwa0ohj2o75+g7c1Gv2VXbA24CwT3BAbxLSgHcSwkW8qFlObNCMqB31zQx7l6JsUeBjtgm2WKD7lWZ2qIRkMhX4r6ON4ib1Z9bO1ILun+L0Qjjwf3pW9ThVfV//9aVWPMbbPrubTtqvCAB1lWStCelDTvtDCH6FmPjxEbif4ciFO68Uo7T0Qp5q6T85WibxsyS5F7S4AWUwDAJ+zPXui+ZtwNEm/sArE/e+ZfAg+ewX39LwZOq84PUY5lyUDs0jDKMr+pjvrQ+x0SMty0FI1HAgDhMpMQ0pq7hvhlgetOHeeD/c/uO/H+mYOWr52jPvRegsSMDFGHG2QVTxjAOk4FjvL9g3etgTreP7H39KCoQ377HDXeinAzVrEmeEW4dbwVYZHZ53s0K8ElVoTnkHduu90No8L9p46vuWswcFRNfl+96czQ4Om9zPIdeRTbJiBIFse6ha6S6QNTWltTmAHDONlB9GPQsYGdjr7V9IMaEBogu9qLhDjFL1N2ASUQmveBq+ceOvu2Lc9xO0jIYmM/nnWL3jThWECcqUc7Dqxb9E6ZxwVqe09+MPek4/Z3N1+sUlUoddNJ7fuiUEupUazmcd0NuPzkjsvv8ISUiApiVPrAkuv7i6PwuDHcX6woUMljYX2Gx529+6QSo8SePHuP0nny7Dtn/3pSOa29+sFPtdwPPB8UaTn6/N0upesCvv5Vrjx7RH79q5yWX/9WC57Hhb5mbJGU50kSq8fkCvPV7weZUH7X+b9H5uQeWTlw9hoESf8iWTkN7xSaXKI13oHwdYdUrZz+oEhQYzJQowfKSaePw/SX6KjbNYxmVeLxkFsV"
+const HACK_R_16: str = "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"
+const HACK_R_17: str = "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"
+const HACK_R_18: str = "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"
+const HACK_R_19: str = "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"
+const HACK_R_20: str = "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"
+const HACK_R_21: str = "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"
+const HACK_R_22: str = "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"
+const HACK_R_23: str = "pLS+EK6b0oelLR5jh46QRWxC3i45PkB2RdFFXXktJtsOZ0GKCc5haWsXh8w+FUFqO33lA//OZbHN8ku+0K+N+LlzbBKlRELL/TFTKqtr61lsb+tIP8ui82UZ5LDTV0P4bZAT8lljufxCJYJFtbb2jrDKzqHWNlZL1/qBofZ+tpmuO4a7+ztZF10Hh/fsGGZ76XpweM/gMDtC18/Kb5M43fHbHUY7RfApkkXTU6SExCa+lRKeMAhPTu/iNzMOerKzWP42Sze+/DsGvxPsBN/P3+YPQIoqS+f8MSh1GvArB7g9h5WwpUCJ1dCHKLyXXwklXsf74HqU98P1ej4A8YP8AFx384NwHeKH4DrMD8N1hF8F1z38asJBlN7E/m484VFekVDmdfTtzwF+kB/ih/lVkF/T87NTAHkC1N7JPsNuZQ8iHiwZ8MgBni5AH+vsC+xKvpful7Gr6L6fX073y9khuu9jB+m+l+gRy/fJ3Idlqgo1xbEp7Igsbb9Mv1qUhpTll8k4KoFdK3NeIetB2n9GxBGt90Bd++DNy9gVUloi2XT6vmwz/HklV6MoZiX8bTBi9NxZlOaBvwSZFkM8LeE9lJIAf9ONFPR0NsIOSL67wMo0aAzQatAuhugP4XQBT5ugFPb/ANERN2A="
+const HACK_B_0: str = "eNrcvQlgVNW9OHzOXWfLZPbJTGYms08mk32ykI0MScgegiQEYsgGZCEQFpElIKAsIoJ7a61VBOv2fNY/UkXrQmtdqLW29flRnn+lllprq4JLfS6QXL5zzr0zmYQA8bXf+77/F8gkMzn33PP7nd++nAsgACARXAtosLqmZX7FLQn7HgKwqAoA6t3mlqzctWfe/SWAzLtoVM+S4d7Vug8eeBhAthQAWrFk/dXO35W4rgLQdA8AUNW/emC44Ol7CgCU1QKQsH6gd+1qdJ0GzYfGA9nAipH+l3r//Xr0+ygAYxWDfb1LNa8cuhlAiMcVDKIPVLOoH6L7PYPeeweHr964+bb1g+jvj6D7aVasWtJrS+3sAkDowe+HezeuZkzqO9D7CBrvXNk73Pe3z1V9AJrReNdVq1etvfp8AHSg+9vw31df1bf63p49SQAaf4HevwsoMCjcyQyyDyDoeTDUcEgxd2HEiv5E0YDqYyANIT0f/aBhJ0BvmpIbDhnRCD36CL/vBRQFOtHwQaox+VLXtbdHVAzD8Ayv02pYpTmkd2ldPq1LO8ggTNA3j37APvDNF1dxwW9PoJW4AGAO8aWAA2qgBXdGFAyEQAN5mqoXV+hEyAY7KHQTuEMGecAyPNsPaHqwgYMMs4xplNbpQUMAXunW8VEArGyYMPTys6HVaxITE7WJWvyFIJArk0PQpfcEeI/ZBV00+odhfQPmv3f42KuHX4bL4B3C24uEdVcKb1Nv7dvLlwrfHDzYfTYE1wi3UEupJWP3IhBjcCqBGaQAN3jgKReUMVAC0oWQqKDkNGAg6FNCGeBYGdcPGGawgYcsu4yNQRn7IxkOYCe6EiIo44dOYzoEpsvpTFBB4HQ73SkOuy3ZaknSa1TmBBPPACVUqJSGEHTn5+eFw7lGo8ETjvudjUNEg8NxyOF4h7wKmZOxwVU7nnXE/q+ZiJXx3acRXtTgpqcSIEdFcZJCtgpACu7gIQcYmmP6EQ0ONrDotsvoKEbcaBSFRm0dH0S2PX7kZedC6EhUqVRqlZpsu0amtJJN5+MATYa2Y6/smmq7J252FKphkAzSQRYoj5RmGikO7bUM3ZpCEPYDlgXdZJk8xJuC93AZbMzIsNsysjKyfB5buj1dq7WmyZVJIegP+P35eQWFBQXhXLPJZDRwPMdL68otLMjPC/g9bp4zGkxmkx4t9P4Mg1KR6fMMlq9v9WYqlMZ0eF1syXX5AX8gGC70B4zawC/37WVvCmQlFdrKB32e7FbvQLl9hjnbf3Ythod9I+AvKEA3DxTYM7WB0R9M3LWZCLZCUAyueaoIKji8a2a0HUEkLyHNQXoA0RCQ8QoZpjvQTUGyKxw32CCHPL+MR7uShjYCMAumuAIPw1fwndLg9ohhxowZxTOKCwvQ/niCAX3Qp1LaQ3AcL2b8bQpjjIQNCBs8x3ncCFgMgF/EkHECC6vsFltD0OdVh3SlnCHRqPYa9PuofHtt0I2uKqBY1ujRphgM+x65gKrnFS6wu5wq1qAKMEpO5rCVMCZqxSyPQ6myuiFDKRMdzmxuIl1QaMMBcw97HGkgPSiLFKNPaDlF9ymgHHCMnOuTITIQRSzmZ7ZT4lWNRqPX6HVa8UujxGAjkTr+j/ZArYeG/bRHOAkZYRQWjP1G+GvbN9Rg8/fY48Ko8Br6Xok+HxLupNqozWO78C5uQavZzZ5AUtcBUvF65JBFzMdBCklFiu1DUlFaDCZSLNwxjTpT9LqALyXVmWpP1jn0jgynTGlCIh7tAEY5b8I/GRehTEKafo9Hqydkin/bAk+du2ZLfcPN/76gDS3qHSEFnlqTZU7KNtbNevnlm4pmrL/hZfZEV/fzN7dckaBZsviJE7+kbwsaynKvDOmShAfHOrKzN4wMCdWInW86/z6TyX4GvKAwkqdCrO1MoGjKhZQAXY94G3ZjTYvFP+hGYhCsAY0Q2KwGnZwHXuhlkXhjnQG/VlNYgBdv1o6TiUEko4JCLeI06mvh+IH7"
+const HACK_B_1: str = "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"
+const HACK_B_2: str = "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"
+const HACK_B_3: str = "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"
+const HACK_B_4: str = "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"
+const HACK_B_5: str = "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"
+const HACK_B_6: str = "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"
+const HACK_B_7: str = "OUXVMuSIFeyTE5YAnVzUhUYiPUGllCFPBRigQUpxSX60T4ujrKI3XfLg803Cn6ED+e7bhOsaWk4xVQ/dRslOwdztQuOpsY/qK7BvfQDtoo/pAVrQRbboKeRRULA+Gf3EJdzSvulpMcZL+mtie2aWPsUFyORP8fuFA1pyHvn6WqjlYr6+1hA9JiLAwT/d8wD03djaCX3CN/ZK+4k3qLfHWk/t20rtOHfgIXKeAVkdtxLpYbtEZU9ZSe9WMvqJj4OMZTgntBYsl1oLeOpCq0v6Oy5fI4P4qNWFeNGSZEZMpFQwdtY+yQ/Jj3YgFBRG189zkvehahgJzYM+t7vJH0lKJ9A46xq4lcINZ0/nzhj6PQZrJC/P6a/ZQkDrDIfjYOOAE1wn5XGxv2GHiCuw/BTf8GyMexyT+meWS/0zMmoK10MagAtoyShZ1PUwyHh8XopBp07gnTLnRMfj4rDG3I3PLwrtqVMXh5eW4BV9ixxwRNzNTMhweDczIT6pQoLTFX8u6xBpr1kuds/IlLHSVOKXTDkQV76R0cp4v4QMjTbjTDEKn+YquiUZ6aE0nyfFkZRjyflObsnUeJvgjHRMibzJXsjFkPj/BY4Q6zgvBq3oe7T9NxgCLWcu0r/XIVk0qTtn+eTuHD1ag2suDH76GQwK9wg/YHpG76SHzh2I9eagOcQTW6TenKhrRklhtkntOWHSnhMm7Tlf7ho5vWH3l68LH92wW/gIzfwQlT/2On3luQNU9RjJwRSiO9yN7nBBd87yKbpz9KSXCLf9HBd2wLZnn4Ntwm54t/Dou+8Ij1K1VJJwGM4Z+9vYM3BE2I1nny0sZO5Hs+uAO5Ki4NHcuLWIiFnkjnSJhpBXZ8zGNzAj6ptJFSIhhW6jpjyePU5H3ZVFmQ6hDeZB8F8wT8hyLNje/cVrylBXKzNrLEidOBe44sZWTEnkToSSzLifOFFFUTSMS1cyIllQFNslRqe9OrNLPN6L5Eikcq7Y3XkPdZaIQ+HRDWmzjeYMrSluGRmdG+Z/QShgllqjnZtRGl3Nqu3FDFqDuBoHkQ4hUBWZ5XFSDAvrJ0YeOJF3GYbvQpJtmG/E/BoK+rxul3XCAVCKS/HqhSuH8+OYdPTbi62fTZ3Ap4lTQAJJn3YR2kE5PmmTBeRMn2hT0fKLNBXl46Yio+t+as7Yr+ltYz+lmkaXfUAdeOeDsZ530LYji+ox+jj7GbIHs0Ee+GPDoWRcY2qEFG1AZkJKtKto/AOpqwgP8+GSKGQ8DiB7nJEjP5IFuNZTxst60YpIo8UO4qM6RB+VBUhpb427SA4vdk0kd/LwaHtS/GUyGT9fOtCRl+Gjze1eDwR54dycUNCT7c122K1J2kQ5j01XpUqsPY5WE0aPDeLzxVJko9aDxQwp2yHNScQVRaijLNc2NXZ2vHCvxWCsCs+rqo2ULmhseP7w4/rc0pnGtFpLQf/wUkfKP6hDY3OpZ6sqN+6qrLAme5XKBI3W/bxFq37saSGyqNia/IjdnNfsyCvKttmELx9FuNch3H+IcK9GetqL/bRo+TWSkziZg8uvGZZl5kvJPYZtwrVSXo/blWRKdGqcMo7UShHIpKZr86SCasmnNmEioLY8/PKS3ocf7l3cu/jh+rS0tFBdcIYulKYvFn4nrv7dF15Ys2rVmheeX7nqUHnZyuHycq81MryyzOYRPkErBpulnvEEpCPCYHakAp9eSDPsVhnyyJBxcc34yUdY1oMeqaLI4UhUQ+AIO8LBVLNRbU+0o01JgAlyydwm5Qc4T6LxTerYL3T7J9eLY/No2Teb0dfX6FXQDWShr4F+8qrVcYyM4dTJiSaO4Wkuwf7LF+EOuOtF9CVsHj17dss23Me4bcuWbcKnwmfbtnxal+FfZtP3Za6rzEvrS9YuztkgVSWsYo8DBT6TkKEpGhBZD8Vzr4mwJN3khmhCiw+ILeXPw/o/7YMroR3WjzZBhj74j9vhbeTILzTrWlzrgLCXCUKRVCNiPQPS"
+const HACK_B_8: str = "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"
+const HACK_B_9: str = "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"
+const HACK_B_10: str = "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"
+const HACK_B_11: str = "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"
+const HACK_B_12: str = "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"
+const HACK_B_13: str = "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"
+const HACK_B_14: str = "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"
+const HACK_B_15: str = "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"
+const HACK_B_16: str = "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"
+const HACK_B_17: str = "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"
+const HACK_B_18: str = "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"
+const HACK_B_19: str = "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"
+const HACK_B_20: str = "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"
+const HACK_B_21: str = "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"
+const HACK_B_22: str = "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"
+const HACK_B_23: str = "SZ3RX5oZ63fCc5q+Bl0brmYfKkSBqZbA7CmN/8M8rOj8xJL7DX9rmO79b4HbmOY6gneArACWXRJGqZnyIk2uM+AP9QsGDYuGsE9oVk+8EZAiTftMPDdLncB6jGoR9NpHo1Lm/nYfQYr8MvuPOyAdYrPT5IPqNrSbpKdfGxsJ73nVmWzhzDiZbVxfmIQJz/bKIQivJ5Ie0WDzavweonyDM1jzvZrl6Se4hsPKHTGNKgiJ1PUlsvXo1+xc+EiHGAXqm3FUYjRqjvBRipCUCZ2JHCPpIX0fNcG6T9MDnQP7IXYwCsX6aVSyX5PabuDGmNZ6dZNF7TdymPkuYJ5ZU3aShVfpPq7B2E+SNL2cCOyi2e7pxpKyZvRTssJ4+Pfq6rg2CqtqmOjapmtStzYSLNqjvVHHTca0scxuSqNqeKna2Fuk3/FuWKrpserRdGRCaw8HIvqQdZrffnX1JtV3tDep1/p2epPqP6w3ae5RhfcHvVpNG7WUoo+F+NRQfqy1kd5O7c2ESrnS3mq0nkx436meSmg25Kid8Ftj6o+98/1VdZr+ajTp0GuoJ/xEH6yJUrcBHbHnuNZ4I+RxLeGq919FmULuhUw0magreqDI2Wug1lpNptYQ7cKxuFr602pEfzp6HxjzhdNX1yM93ZXYDlGWXvdb6VnPVK6wXbXQrvVSP2fCsNvhLbfZawx5o2a/02uytWZPQFjheko7HJEu9NY8E9AdNv6st3Yzzal4I7xe3fsQtnufMb+ie7195J8LH3Dc8EpE+zFqeCYHKLbf1FvZS9CORvTzxqlegdk+LUdkWaGxeVHbeBRqztRCRfYMx6i9F7UcoPCE5pmo2tyumEMZZNdH9Ib3RvSmLscDHZfL0V/MIIxpfalBojD6kyVauXuNflmIJkiBAYobjuB6SPqwtOVT/NAJ8ohDkPdpHB8lv6LkHZ15XUC+HY6CLCA4xzVfe0HE6FMJxPZpX/bAv0vZbLP40nXKF0b80iWWQDExoLs/YFJNXdNGFj/UPTHCsmmnUQYprPSlEH4PZId05rdc+yrFwZzd3UMTrGZgb3cva6LrxtG9fSNsM117xgdHBthOuo6N7+sZZ/vpenh839g4u4Wut2nfI3G64/c6jFaH4FMMi6WnGA0Si/g+SpxcQHhyyovfydjoycri+S9ZJrtR+52E3yl2io/wX/L7IUbWSuf8FJQ6BziWC/wuY0vZKqDEOmhFJD7Mb4QSb+UjcD3BR+H6Xj4G7/fwQ3Ddyw/DdZzfBNcJfgSu+/jNcN3PjxIOovT17E3jSeI+FgNl3krf+xzih/lN/Ai/GdIrenr2GVzVArVvAZhPsI8iHvSNfS5wdTHDM6nuZzfyA3S/jt1M94P8erpfz26i+wF2mO77iUZHtHcylJ/IZrFbtDIOamUcFWVgWn6d9k6ieo9rKW/QSsfS3iPeEYX3QQ0HIOd17AZNRmLYXPqSbDP8+TReOulNA/y1Gm/01NkU54W/ZC0ujji5lA9RTDL8zTVi8ByqCXZI47YK3qVBWYBWAX3YS38Ipwqc7ORD/w9vbymW"
+
+pub fn ft_default_b64(bold: bool) -> str {
+    let s = ""
+    if bold {
+        for chunk in [HACK_B_0.clone(), HACK_B_1.clone(), HACK_B_2.clone(), HACK_B_3.clone(), HACK_B_4.clone(), HACK_B_5.clone(), HACK_B_6.clone(), HACK_B_7.clone(), HACK_B_8.clone(), HACK_B_9.clone(), HACK_B_10.clone(), HACK_B_11.clone(), HACK_B_12.clone(), HACK_B_13.clone(), HACK_B_14.clone(), HACK_B_15.clone(), HACK_B_16.clone(), HACK_B_17.clone(), HACK_B_18.clone(), HACK_B_19.clone(), HACK_B_20.clone(), HACK_B_21.clone(), HACK_B_22.clone(), HACK_B_23.clone()] { s.push(chunk) }
+    } else {
+        for chunk in [HACK_R_0.clone(), HACK_R_1.clone(), HACK_R_2.clone(), HACK_R_3.clone(), HACK_R_4.clone(), HACK_R_5.clone(), HACK_R_6.clone(), HACK_R_7.clone(), HACK_R_8.clone(), HACK_R_9.clone(), HACK_R_10.clone(), HACK_R_11.clone(), HACK_R_12.clone(), HACK_R_13.clone(), HACK_R_14.clone(), HACK_R_15.clone(), HACK_R_16.clone(), HACK_R_17.clone(), HACK_R_18.clone(), HACK_R_19.clone(), HACK_R_20.clone(), HACK_R_21.clone(), HACK_R_22.clone(), HACK_R_23.clone()] { s.push(chunk) }
+    }
+    s
+}
+
+pub fn ft_default_data(bold: bool) -> Vec<u8> {
+    let s = ft_default_b64(bold)
+    let raw = try { std.enc.base64_decode_vec(s, std.enc.Base64.Standard)? } catch { _ => return Vec.new() }
+    try { std.compress.deflate.inflate_zlib(raw.view_of(), std.compress.deflate.Options.default())? } catch { _ => Vec.new() }
+}
+
+pub fn ft_default_font(bold: bool) -> Font {
+    ft_parse(ft_default_data(bold))
+}
+
+// ---- metrics ----
+
+pub fn ft_glyph_id(f: Font, cp: u64) -> u64 {
+    if !f.ok || f.cmap_sub == 0u64 { return 0u64 }
+    let d = f.data.clone()
+    let sub = f.cmap_sub
+    if f.cmap_fmt == 12u64 {
+        let ng = ft_u32(d.clone(), sub + 12u64)
+        let lo = 0u64
+        let hi = ng
+        let mut_lo = lo
+        let mut_hi = hi
+        while mut_lo < mut_hi {
+            let mid = mut_lo + (mut_hi - mut_lo) / 2u64
+            let goff = sub + 16u64 + mid * 12u64
+            if ft_u32(d.clone(), goff + 4u64) < cp {
+                mut_lo = mid + 1u64
+            } else if ft_u32(d.clone(), goff) > cp {
+                mut_hi = mid
+            } else {
+                return ft_u32(d.clone(), goff + 8u64) + (cp - ft_u32(d.clone(), goff))
+            }
+        }
+        return 0u64
+    }
+    if f.cmap_fmt == 4u64 {
+        if cp > 0xFFFFu64 { return 0u64 }
+        let seg = ft_u16(d.clone(), sub + 6u64) / 2u64
+        let end_o = sub + 14u64
+        let start_o = end_o + seg * 2u64 + 2u64
+        let delta_o = start_o + seg * 2u64
+        let range_o = delta_o + seg * 2u64
+        let mut_lo = 0u64
+        let mut_hi = seg
+        while mut_lo < mut_hi {
+            let mid = mut_lo + (mut_hi - mut_lo) / 2u64
+            if ft_u16(d.clone(), end_o + mid * 2u64) < cp {
+                mut_lo = mid + 1u64
+            } else {
+                mut_hi = mid
+            }
+        }
+        if mut_lo >= seg { return 0u64 }
+        let start = ft_u16(d.clone(), start_o + mut_lo * 2u64)
+        if cp < start { return 0u64 }
+        let delta = ft_i16(d.clone(), delta_o + mut_lo * 2u64)
+        let ro = ft_u16(d.clone(), range_o + mut_lo * 2u64)
+        let g = 0u64
+        if ro == 0u64 {
+            g = ft_mod16(cp.to_i64() + delta)
+        } else {
+            let addr = range_o + mut_lo * 2u64 + ro + (cp - start) * 2u64
+            let raw = ft_u16(d.clone(), addr)
+            if raw == 0u64 { return 0u64 }
+            g = ft_mod16(raw.to_i64() + delta)
+        }
+        return g
+    }
+    if f.cmap_fmt == 6u64 {
+        let first = ft_u16(d.clone(), sub + 6u64)
+        let cnt = ft_u16(d.clone(), sub + 8u64)
+        if cp >= first && cp < first + cnt {
+            return ft_u16(d.clone(), sub + 10u64 + (cp - first) * 2u64)
+        }
+        return 0u64
+    }
+    if f.cmap_fmt == 0u64 {
+        if cp < 256u64 {
+            let off = sub + 6u64 + cp
+            if off < d.len() { return d[off].to_u64() }
+        }
+    }
+    0u64
+}
+
+pub fn ft_mod16(x: i64) -> u64 {
+    let r = x % 65536i64
+    if r < 0i64 { (r + 65536i64).to_u64() } else { r.to_u64() }
+}
+
+pub fn ft_adv_units(f: Font, gid: u64) -> f64 {
+    if !f.ok || f.num_hm == 0u64 { return f.upem.to_f64() * FT_HACK_ADV }
+    let g = if gid < f.num_hm { gid } else { f.num_hm - 1u64 }
+    ft_u16(f.data.clone(), f.hmtx_off + g * 4u64).to_f64()
+}
+
+pub fn ft_adv_em(f: Font, cp: u64) -> f64 {
+    if !f.ok { return FT_HACK_ADV }
+    let gid = ft_glyph_id(f.clone(), cp)
+    if gid == 0u64 && cp != 32u64 { return FT_HACK_ADV }
+    ft_adv_units(f.clone(), gid) / f.upem.to_f64()
+}
+
+pub fn ft_kern_units(f: Font, lgid: u64, rgid: u64) -> f64 {
+    if !f.ok || f.kern_off == 0u64 || f.kern_n == 0u64 { return 0.0 }
+    if lgid == 0u64 || rgid == 0u64 { return 0.0 }
+    let key = (lgid << 16u64) | (rgid & 0xFFFFu64)
+    let d = f.data.clone()
+    let mut_lo = 0u64
+    let mut_hi = f.kern_n
+    while mut_lo < mut_hi {
+        let mid = mut_lo + (mut_hi - mut_lo) / 2u64
+        let poff = f.kern_off + mid * 6u64
+        let pk = ft_u32(d.clone(), poff)
+        if pk < key {
+            mut_lo = mid + 1u64
+        } else if pk > key {
+            mut_hi = mid
+        } else {
+            return ft_i16(d.clone(), poff + 4u64).to_f64()
+        }
+    }
+    0.0
+}
+
+pub fn ft_ascent_em(f: Font) -> f64 {
+    if !f.ok { return FT_HACK_ASC }
+    f.asc.to_f64() / f.upem.to_f64()
+}
+
+pub fn ft_descent_em(f: Font) -> f64 {
+    if !f.ok { return FT_HACK_DESC }
+    (-f.desc.to_f64()) / f.upem.to_f64()
+}
+
+// ---- UTF-8 decoding ----
+
+pub fn ft_codepoints(s: str) -> Vec<u64> {
+    let b = std.bytes.of_str(s)
+    let out: Vec<u64> = Vec.new()
+    let i = 0u64
+    while i < b.len() {
+        let c = b[i].to_u64()
+        if c < 0x80u64 {
+            out.push(c)
+            i = i + 1u64
+        } else if c >= 0xC0u64 && c < 0xE0u64 && i + 1u64 < b.len() {
+            let c2 = b[i + 1u64].to_u64()
+            if c2 >= 0x80u64 && c2 < 0xC0u64 {
+                out.push(((c & 0x1Fu64) << 6u64) | (c2 & 0x3Fu64))
+                i = i + 2u64
+            } else {
+                out.push(0xFFFDu64)
+                i = i + 1u64
+            }
+        } else if c >= 0xE0u64 && c < 0xF0u64 && i + 2u64 < b.len() {
+            let c2 = b[i + 1u64].to_u64()
+            let c3 = b[i + 2u64].to_u64()
+            if c2 >= 0x80u64 && c2 < 0xC0u64 && c3 >= 0x80u64 && c3 < 0xC0u64 {
+                out.push(((c & 0x0Fu64) << 12u64) | ((c2 & 0x3Fu64) << 6u64) | (c3 & 0x3Fu64))
+                i = i + 3u64
+            } else {
+                out.push(0xFFFDu64)
+                i = i + 1u64
+            }
+        } else if c >= 0xF0u64 && c < 0xF8u64 && i + 3u64 < b.len() {
+            let c2 = b[i + 1u64].to_u64()
+            let c3 = b[i + 2u64].to_u64()
+            let c4 = b[i + 3u64].to_u64()
+            if c2 >= 0x80u64 && c2 < 0xC0u64 && c3 >= 0x80u64 && c3 < 0xC0u64 && c4 >= 0x80u64 && c4 < 0xC0u64 {
+                out.push(((c & 0x07u64) << 18u64) | ((c2 & 0x3Fu64) << 12u64) | ((c3 & 0x3Fu64) << 6u64) | (c4 & 0x3Fu64))
+                i = i + 4u64
+            } else {
+                out.push(0xFFFDu64)
+                i = i + 1u64
+            }
+        } else {
+            out.push(0xFFFDu64)
+            i = i + 1u64
+        }
+    }
+    out
+}
+
+pub fn ft_utf8_len(s: str) -> u64 {
+    ft_codepoints(s).len()
+}
+
+// Width of a single line in px using real advance widths + kerning + letter spacing.
+pub fn ft_width_px(f: Font, s: str, font_size: f64, ls: f64) -> f64 {
+    let cps = ft_codepoints(s)
+    let w = 0.0
+    let prev_gid = 0u64
+    let has_prev = false
+    for cp in cps {
+        let gid = if f.ok { ft_glyph_id(f.clone(), cp) } else { 0u64 }
+        let adv = ft_adv_em(f.clone(), cp) * font_size
+        let kern = if f.ok && has_prev { ft_kern_units(f.clone(), prev_gid, gid) / f.upem.to_f64() * font_size } else { 0.0 }
+        w = w + adv + kern + ls
+        prev_gid = gid
+        has_prev = true
+    }
+    w
+}
+
+// ---- glyf outline extraction ----
+
+pub fn ft_loca(f: Font, gid: u64) -> u64 {
+    if !f.ok || gid > f.num_glyphs { return 0u64 }
+    if f.loca_long {
+        ft_u32(f.data.clone(), f.loca_off + gid * 4u64)
+    } else {
+        ft_u16(f.data.clone(), f.loca_off + gid * 2u64) * 2u64
+    }
+}
+
+// Appends glyph points (font units) to xs/ys/on; ends are exclusive point counts per contour.
+pub fn ft_append_glyph(f: Font, gid: u64, depth: u64, mut xs: Vec<f64>, mut ys: Vec<f64>, mut on: Vec<bool>, mut ends: Vec<u64>) {
+    if !f.ok || depth > 8u64 || gid >= f.num_glyphs { return }
+    let g_start = f.glyf_off + ft_loca(f.clone(), gid)
+    let g_end = f.glyf_off + ft_loca(f.clone(), gid + 1u64)
+    if g_end <= g_start || g_end > f.data.len() { return }
+    let d = f.data.clone()
+    let nc = ft_i16(d.clone(), g_start)
+    if nc >= 0i64 {
+        let ncont = nc.to_u64()
+        let p = g_start + 10u64
+        let local_ends: Vec<u64> = Vec.new()
+        let mut_p = p
+        for _i in 0..ncont {
+            local_ends.push(ft_u16(d.clone(), mut_p))
+            mut_p = mut_p + 2u64
+        }
+        let npts = if ncont > 0u64 { (local_ends.get_cloned(ncont - 1u64) ?? 0u64) + 1u64 } else { 0u64 }
+        if npts == 0u64 { return }
+        let ilen = ft_u16(d.clone(), mut_p)
+        mut_p = mut_p + 2u64 + ilen
+        let flags: Vec<u8> = Vec.new()
+        while flags.len() < npts && mut_p < g_end {
+            let fl = d[mut_p]
+            flags.push(fl)
+            mut_p = mut_p + 1u64
+            if (fl.to_u64() & 8u64) != 0u64 && mut_p < g_end {
+                let rep = d[mut_p].to_u64()
+                mut_p = mut_p + 1u64
+                for _k in 0..rep { flags.push(fl) }
+            }
+        }
+        let xvals: Vec<f64> = Vec.new()
+        let cy = 0i64
+        let mut_cx = 0i64
+        for i in 0..npts {
+            let fl = (flags.get_cloned(i) ?? 0u8).to_u64()
+            if (fl & 2u64) != 0u64 {
+                let dv = if mut_p < g_end { d[mut_p].to_i64() } else { 0i64 }
+                mut_p = mut_p + 1u64
+                if (fl & 16u64) != 0u64 { mut_cx = mut_cx + dv } else { mut_cx = mut_cx - dv }
+            } else if (fl & 16u64) == 0u64 {
+                let dv = ft_i16(d.clone(), mut_p)
+                mut_p = mut_p + 2u64
+                mut_cx = mut_cx + dv
+            }
+            xvals.push(mut_cx.to_f64())
+        }
+        let yvals: Vec<f64> = Vec.new()
+        let mut_cy = cy
+        for i in 0..npts {
+            let fl = (flags.get_cloned(i) ?? 0u8).to_u64()
+            if (fl & 4u64) != 0u64 {
+                let dv = if mut_p < g_end { d[mut_p].to_i64() } else { 0i64 }
+                mut_p = mut_p + 1u64
+                if (fl & 32u64) != 0u64 { mut_cy = mut_cy + dv } else { mut_cy = mut_cy - dv }
+            } else if (fl & 32u64) == 0u64 {
+                let dv = ft_i16(d.clone(), mut_p)
+                mut_p = mut_p + 2u64
+                mut_cy = mut_cy + dv
+            }
+            yvals.push(mut_cy.to_f64())
+        }
+        let base = xs.len()
+        let mut_k = 0u64
+        for i in 0..npts {
+            xs.push(xvals.get_cloned(i) ?? 0.0)
+            ys.push(yvals.get_cloned(mut_k) ?? 0.0)
+            on.push(((flags.get_cloned(i) ?? 0u8).to_u64() & 1u64) != 0u64)
+            mut_k = mut_k + 1u64
+        }
+        for e in local_ends {
+            ends.push(base + e + 1u64)
+        }
+        return
+    }
+    // compound glyph
+    let mut_p = g_start + 10u64
+    let mut_more = true
+    while mut_more && depth < 8u64 && mut_p + 4u64 <= g_end {
+        let fl = ft_u16(d.clone(), mut_p)
+        let cgid = ft_u16(d.clone(), mut_p + 2u64)
+        mut_p = mut_p + 4u64
+        let dx = 0i64
+        let dy = 0i64
+        let words = (fl & 1u64) != 0u64
+        let is_xy = (fl & 2u64) != 0u64
+        if words {
+            if is_xy {
+                dx = ft_i16(d.clone(), mut_p)
+                dy = ft_i16(d.clone(), mut_p + 2u64)
+            }
+            mut_p = mut_p + 4u64
+        } else {
+            if is_xy {
+                dx = ft_i8(d.clone(), mut_p)
+                dy = ft_i8(d.clone(), mut_p + 1u64)
+            }
+            mut_p = mut_p + 2u64
+        }
+        let xx = 1.0
+        let xy = 0.0
+        let yx = 0.0
+        let yy = 1.0
+        if (fl & 8u64) != 0u64 {
+            let s = ft_i16(d.clone(), mut_p).to_f64() / 16384.0
+            mut_p = mut_p + 2u64
+            xx = s
+            yy = s
+        } else if (fl & 64u64) != 0u64 {
+            xx = ft_i16(d.clone(), mut_p).to_f64() / 16384.0
+            yy = ft_i16(d.clone(), mut_p + 2u64).to_f64() / 16384.0
+            mut_p = mut_p + 4u64
+        } else if (fl & 128u64) != 0u64 {
+            xx = ft_i16(d.clone(), mut_p).to_f64() / 16384.0
+            xy = ft_i16(d.clone(), mut_p + 2u64).to_f64() / 16384.0
+            yx = ft_i16(d.clone(), mut_p + 4u64).to_f64() / 16384.0
+            yy = ft_i16(d.clone(), mut_p + 6u64).to_f64() / 16384.0
+            mut_p = mut_p + 8u64
+        }
+        let mut_tx = dx.to_f64()
+        let mut_ty = dy.to_f64()
+        if (fl & 0x0800u64) != 0u64 {
+            // Apple-style scaled component offset: translate before scale
+            let t0 = xx * dx.to_f64() + yx * dy.to_f64()
+            let t1 = xy * dx.to_f64() + yy * dy.to_f64()
+            mut_tx = t0
+            mut_ty = t1
+        }
+        let cxs: Vec<f64> = Vec.new()
+        let cys: Vec<f64> = Vec.new()
+        let con: Vec<bool> = Vec.new()
+        let cends: Vec<u64> = Vec.new()
+        ft_append_glyph(f.clone(), cgid, depth + 1u64, mut cxs, mut cys, mut con, mut cends)
+        let base = xs.len()
+        for i in 0..cxs.len() {
+            let px = cxs.get_cloned(i) ?? 0.0
+            let py = cys.get_cloned(i) ?? 0.0
+            xs.push(xx * px + yx * py + mut_tx)
+            ys.push(xy * px + yy * py + mut_ty)
+            on.push(con.get_cloned(i) ?? true)
+        }
+        for ce in cends {
+            ends.push(base + ce)
+        }
+        mut_more = (fl & 32u64) != 0u64
+    }
+}
+
+// flatten one quadratic from (x0,y0) via (cx,cy) to (x1,y1); appends points excluding start, including end.
+pub fn ft_flatten_quad(x0: f64, y0: f64, cx: f64, cy: f64, x1: f64, y1: f64, mut ox: Vec<f64>, mut oy: Vec<f64>) {
+    let ddx = x0 - 2.0 * cx + x1
+    let ddy = y0 - 2.0 * cy + y1
+    let dev = (ddx * ddx + ddy * ddy).sqrt() * 0.25
+    let n = ft_umax(1u64, ft_umin(32u64, (dev / 0.1).sqrt().ceil().to_u64()))
+    for s in 0..n {
+        let t = (s + 1u64).to_f64() / n.to_f64()
+        let mt = 1.0 - t
+        ox.push(mt * mt * x0 + 2.0 * mt * t * cx + t * t * x1)
+        oy.push(mt * mt * y0 + 2.0 * mt * t * cy + t * t * y1)
+    }
+}
+
+// Convert a glyph into flattened closed polygons in pixel space relative to pen origin/baseline (+y down).
+pub fn ft_glyph_polys(f: Font, gid: u64, px: u64) -> (Vec<f64>, Vec<f64>, Vec<u64>) {
+    let xs: Vec<f64> = Vec.new()
+    let ys: Vec<f64> = Vec.new()
+    let on: Vec<bool> = Vec.new()
+    let ends: Vec<u64> = Vec.new()
+    ft_append_glyph(f.clone(), gid, 0u64, mut xs, mut ys, mut on, mut ends)
+    let ox: Vec<f64> = Vec.new()
+    let oy: Vec<f64> = Vec.new()
+    let oends: Vec<u64> = Vec.new()
+    if xs.len() == 0u64 || ends.len() == 0u64 { return (ox, oy, oends) }
+    let sc = px.to_f64() / f.upem.to_f64()
+    let prev = 0u64
+    let mut_start = prev
+    for ce in ends {
+        let n = ce - mut_start
+        if n == 0u64 { mut_start = ce; continue }
+        // find first on-curve point
+        let first_on = -1i64
+        for i in 0..n {
+            if on.get_cloned(mut_start + i) ?? false {
+                first_on = i.to_i64()
+                break
+            }
+        }
+        let bx = ox.len()
+        if first_on >= 0i64 {
+            let fo = first_on.to_u64()
+            let mut_curx = (xs.get_cloned(mut_start + fo) ?? 0.0) * sc
+            let mut_cury = -(ys.get_cloned(mut_start + fo) ?? 0.0) * sc
+            ox.push(mut_curx)
+            oy.push(mut_cury)
+            let mut_i = 1u64
+            while mut_i <= n {
+                let idx = mut_start + (fo + mut_i) % n
+                let px1 = (xs.get_cloned(idx) ?? 0.0) * sc
+                let py1 = -(ys.get_cloned(idx) ?? 0.0) * sc
+                if on.get_cloned(idx) ?? false {
+                    ox.push(px1)
+                    oy.push(py1)
+                    mut_curx = px1
+                    mut_cury = py1
+                    mut_i = mut_i + 1u64
+                } else {
+                    let idx2 = mut_start + (fo + mut_i + 1u64) % n
+                    let px2 = (xs.get_cloned(idx2) ?? 0.0) * sc
+                    let py2 = -(ys.get_cloned(idx2) ?? 0.0) * sc
+                    if on.get_cloned(idx2) ?? false {
+                        ft_flatten_quad(mut_curx, mut_cury, px1, py1, px2, py2, mut ox, mut oy)
+                        mut_curx = px2
+                        mut_cury = py2
+                        mut_i = mut_i + 2u64
+                    } else {
+                        let midx = (px1 + px2) * 0.5
+                        let midy = (py1 + py2) * 0.5
+                        ft_flatten_quad(mut_curx, mut_cury, px1, py1, midx, midy, mut ox, mut oy)
+                        mut_curx = midx
+                        mut_cury = midy
+                        mut_i = mut_i + 1u64
+                    }
+                }
+            }
+        } else {
+            // all off-curve: start at midpoint between last and first
+            let lx = (xs.get_cloned(mut_start + n - 1u64) ?? 0.0) * sc
+            let ly = -(ys.get_cloned(mut_start + n - 1u64) ?? 0.0) * sc
+            let fx = (xs.get_cloned(mut_start) ?? 0.0) * sc
+            let fy = -(ys.get_cloned(mut_start) ?? 0.0) * sc
+            let startx = (lx + fx) * 0.5
+            let starty = (ly + fy) * 0.5
+            let mut_curx = startx
+            let mut_cury = starty
+            ox.push(startx)
+            oy.push(starty)
+            for i in 0..n {
+                let cxp = (xs.get_cloned(mut_start + i) ?? 0.0) * sc
+                let cyp = -(ys.get_cloned(mut_start + i) ?? 0.0) * sc
+                let nxt = (i + 1u64) % n
+                let nxp = (xs.get_cloned(mut_start + nxt) ?? 0.0) * sc
+                let nyp = -(ys.get_cloned(mut_start + nxt) ?? 0.0) * sc
+                let ex = if nxt == 0u64 { startx } else { (cxp + nxp) * 0.5 }
+                let ey = if nxt == 0u64 { starty } else { (cyp + nyp) * 0.5 }
+                ft_flatten_quad(mut_curx, mut_cury, cxp, cyp, ex, ey, mut ox, mut oy)
+                mut_curx = ex
+                mut_cury = ey
+            }
+        }
+        oends.push(ox.len())
+        let _ = bx
+        mut_start = ce
+    }
+    (ox, oy, oends)
+}
+
+// ---- glyph rasterizer ----
+
+pub struct GlyphBitmap {
+    w: u64 = 0u64
+    h: u64 = 0u64
+    x0: i64 = 0i64
+    y0: i64 = 0i64
+    cov: Vec<u8> = Vec.new()
+}
+
+pub fn ft_add_span(mut acc: Vec<f64>, w: u64, xa: f64, xb: f64) {
+    if xb <= xa || w == 0u64 { return }
+    let xa2 = if xa < 0.0 { 0.0 } else { xa }
+    let xb2 = if xb > w.to_f64() { w.to_f64() } else { xb }
+    if xb2 <= xa2 { return }
+    let ca = xa2.floor().to_i64()
+    let cb = xb2.floor().to_i64()
+    if ca == cb {
+        if ca >= 0i64 && ca.to_u64() < w {
+            acc[ca.to_u64()] = (acc.get_cloned(ca.to_u64()) ?? 0.0) + (xb2 - xa2)
+        }
+        return
+    }
+    if ca >= 0i64 && ca.to_u64() < w {
+        acc[ca.to_u64()] = (acc.get_cloned(ca.to_u64()) ?? 0.0) + (ca.to_f64() + 1.0 - xa2)
+    }
+    let c_start = ft_imax(ca + 1i64, 0i64)
+    let c_end = ft_imin(cb, w.to_i64())
+    let mut_c = c_start
+    while mut_c < c_end {
+        acc[mut_c.to_u64()] = (acc.get_cloned(mut_c.to_u64()) ?? 0.0) + 1.0
+        mut_c = mut_c + 1i64
+    }
+    if cb >= 0i64 && cb.to_u64() < w {
+        acc[cb.to_u64()] = (acc.get_cloned(cb.to_u64()) ?? 0.0) + (xb2 - cb.to_f64())
+    }
+}
+
+pub fn ft_raster_glyph(f: Font, gid: u64, px: u64) -> GlyphBitmap {
+    let gb = GlyphBitmap {}
+    if !f.ok || px == 0u64 || gid >= f.num_glyphs { return gb }
+    let (ptsx, ptsy, pends) = ft_glyph_polys(f.clone(), gid, px)
+    if ptsx.len() == 0u64 || pends.len() == 0u64 { return gb }
+    let minx = ptsx.get_cloned(0u64) ?? 0.0
+    let maxx = minx
+    let miny = ptsy.get_cloned(0u64) ?? 0.0
+    let maxy = miny
+    for i in 0..ptsx.len() {
+        let x = ptsx.get_cloned(i) ?? 0.0
+        let y = ptsy.get_cloned(i) ?? 0.0
+        if x < minx { minx = x }
+        if x > maxx { maxx = x }
+        if y < miny { miny = y }
+        if y > maxy { maxy = y }
+    }
+    let bx0 = minx.floor().to_i64() - 1i64
+    let by0 = miny.floor().to_i64() - 1i64
+    let bx1 = maxx.ceil().to_i64() + 1i64
+    let by1 = maxy.ceil().to_i64() + 1i64
+    let w = ft_imax(bx1 - bx0, 0i64).to_u64()
+    let h = ft_imax(by1 - by0, 0i64).to_u64()
+    if w == 0u64 || h == 0u64 || w > 4096u64 || h > 4096u64 { return gb }
+    // Edges relative to bitmap origin
+    let ex0: Vec<f64> = Vec.new()
+    let ey0: Vec<f64> = Vec.new()
+    let ex1: Vec<f64> = Vec.new()
+    let ey1: Vec<f64> = Vec.new()
+    let start = 0u64
+    let mut_s = start
+    for ce in pends {
+        let n = ce - mut_s
+        if n >= 2u64 {
+            for i in 0..n {
+                let a = mut_s + i
+                let b = mut_s + (i + 1u64) % n
+                let ax = (ptsx.get_cloned(a) ?? 0.0) - bx0.to_f64()
+                let ay = (ptsy.get_cloned(a) ?? 0.0) - by0.to_f64()
+                let cx = (ptsx.get_cloned(b) ?? 0.0) - bx0.to_f64()
+                let cy = (ptsy.get_cloned(b) ?? 0.0) - by0.to_f64()
+                if ay != cy {
+                    ex0.push(ax)
+                    ey0.push(ay)
+                    ex1.push(cx)
+                    ey1.push(cy)
+                }
+            }
+        }
+        mut_s = ce
+    }
+    let cov = Vec.filled(w * h, 0u8)
+    let acc: Vec<f64> = Vec.filled(w, 0.0)
+    let ix: Vec<f64> = Vec.new()
+    let idir: Vec<i64> = Vec.new()
+    let nedges = ex0.len()
+    let ss = 8u64
+    for row in 0..h {
+        for c in 0..w { acc[c] = 0.0 }
+        for s in 0..ss {
+            let yc = row.to_f64() + (s.to_f64() + 0.5) / ss.to_f64()
+            ix.clear()
+            idir.clear()
+            for ei in 0..nedges {
+                let ay = ey0.get_cloned(ei) ?? 0.0
+                let cy = ey1.get_cloned(ei) ?? 0.0
+                if (ay <= yc && yc < cy) || (cy <= yc && yc < ay) {
+                    let ax = ex0.get_cloned(ei) ?? 0.0
+                    let cx = ex1.get_cloned(ei) ?? 0.0
+                    let xint = ax + (yc - ay) * (cx - ax) / (cy - ay)
+                    let d = if cy > ay { 1i64 } else { -1i64 }
+                    ix.push(xint)
+                    idir.push(d)
+                    let mut_j = ix.len() - 1u64
+                    while mut_j > 0u64 {
+                        let xa = ix.get_cloned(mut_j - 1u64) ?? 0.0
+                        let xb = ix.get_cloned(mut_j) ?? 0.0
+                        if xa <= xb { break }
+                        ix[mut_j - 1u64] = xb
+                        ix[mut_j] = xa
+                        let da = idir.get_cloned(mut_j - 1u64) ?? 0i64
+                        let db = idir.get_cloned(mut_j) ?? 0i64
+                        idir[mut_j - 1u64] = db
+                        idir[mut_j] = da
+                        mut_j = mut_j - 1u64
+                    }
+                }
+            }
+            let winding = 0i64
+            let prev_x = 0.0
+            let have = false
+            for k in 0..ix.len() {
+                let x = ix.get_cloned(k) ?? 0.0
+                if winding != 0i64 && have {
+                    ft_add_span(mut acc, w, prev_x, x)
+                }
+                winding = winding + (idir.get_cloned(k) ?? 0i64)
+                prev_x = x
+                have = true
+            }
+        }
+        let inv_ss = 1.0 / ss.to_f64()
+        for c in 0..w {
+            let val = ((acc.get_cloned(c) ?? 0.0) * inv_ss).clamp(0.0, 1.0)
+            cov[row * w + c] = (val * 255.0).round().to_u8()
+        }
+    }
+    gb.w = w
+    gb.h = h
+    gb.x0 = bx0
+    gb.y0 = by0
+    gb.cov = cov
+    gb
+}
+
+// ---- tests ----
+
+test "embedded Hack default font loads with metrics and glyphs" {
+    let f = ft_default_font(false)
+    assert f.ok
+    assert f.upem == 2048u64
+    assert ft_glyph_id(f.clone(), 65u64) > 0u64
+    assert ft_glyph_id(f.clone(), 0x00B7u64) > 0u64
+    assert ft_glyph_id(f.clone(), 0x2014u64) > 0u64
+    let a = ft_adv_em(f.clone(), 65u64)
+    assert a > 0.55 && a < 0.65
+    let gb = ft_raster_glyph(f.clone(), ft_glyph_id(f.clone(), 65u64), 32u64)
+    assert gb.w > 8u64 && gb.h > 12u64
+    let ink = 0u64
+    for v in gb.cov { if v > 0u8 { ink = ink + 1u64 } }
+    assert ink > 20u64
+}
+
+test "utf8 decoder handles ascii and multibyte" {
+    let cps = ft_codepoints("A·—×".clone())
+    assert cps.len() == 4u64
+    assert cps[0u64] == 65u64
+    assert cps[1u64] == 0x00B7u64
+    assert cps[2u64] == 0x2014u64
+    assert cps[3u64] == 0x00D7u64
+}
+
+test "string width matches Hack monospace advance" {
+    let f = ft_default_font(false)
+    let w = ft_width_px(f, "HELLO".clone(), 20.0, 2.0)
+    assert w > 70.0 && w < 70.5
+}
+
+test "compound glyphs and bold default render" {
+    let f = ft_default_font(false)
+    let gid = ft_glyph_id(f.clone(), 0x00E9u64)  // é
+    assert gid > 0u64
+    let gb = ft_raster_glyph(f.clone(), gid, 24u64)
+    assert gb.w > 4u64 && gb.h > 8u64
+    let fb = ft_default_font(true)
+    assert fb.ok
+    assert ft_glyph_id(fb.clone(), 65u64) > 0u64
+}
+
+test "audio mix and finalize produce pcm" {
+    let w = WavAudio {}
+    w.ok = true
+    w.rate = 8u64
+    w.channels = 1u64
+    w.bits = 16u64
+    w.frames = 4u64
+    w.samples = Vec.new()
+    for v in [1000i16, 2000i16, 3000i16, 4000i16] { w.samples.push(v) }
+    let mix = audio_new_mix(8u64, 1u64, 0.5)
+    audio_mix_clip(mut mix, 8u64, 1u64, w.clone(), 0.0, 0.0, 0.5, 0.0, 0.0, 0.0)
+    let tr = audio_finalize(mix, 8u64, 1u64)
+    assert tr.ok && tr.nframes == 4u64 && tr.pcm.len() == 8u64
+    let s0 = tr.pcm.get_cloned(0u64) ?? 0u8
+    let s1 = tr.pcm.get_cloned(1u64) ?? 0u8
+    let val = (s1.to_i64() << 8i64) | s0.to_i64()
+    assert val == 1000i64
 }

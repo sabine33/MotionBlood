@@ -15,6 +15,8 @@ pub struct Ctx {
     strict: bool = true
     palette: YVal = .Null
     base_dir: str = "."
+    assets: YVal = .Null
+    fonts: YVal = .Null
     diags: Vec<Diag> = Vec.new()
 }
 
@@ -162,6 +164,9 @@ pub struct Style {
     join: str = "miter"
     strokes: Vec<StrokePass> = Vec.new()
     font: str = ""
+    font_path: str = ""
+    font_family: str = ""
+    font_weight: f64 = 400.0
     font_size: f64 = -1.0
     color: Option<(u8, u8, u8, f64)> = .None
     align: str = "left"
@@ -597,6 +602,108 @@ pub fn compile_anims(mut cx: Ctx, v: YVal, fps: f64, where_: str) -> Vec<Anim> {
     out
 }
 
+pub fn asset_entry_src(assets: YVal, id: str) -> str {
+    let out = ""
+    match yget(assets.clone(), id.clone()) {
+        .Some(ev) => {
+            let sv = ystr(yget(ev.clone(), "src") ?? .Null)
+            if sv.len() > 0u64 { out = sv } else { out = ystr(ev.clone()) }
+        }
+        .None => {
+            if y_kind(assets.clone()) == "seq" {
+                for i in 0..y_len(assets.clone()) {
+                    let ev = yidx(assets.clone(), i) ?? .Null
+                    if ystr(yget(ev.clone(), "id") ?? .Null) == id {
+                        let sv = ystr(yget(ev.clone(), "src") ?? .Null)
+                        if sv.len() > 0u64 { out = sv }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn registry_src_ref(assets: YVal, src_in: str) -> str {
+    if src_in.len() == 0u64 { return "" }
+    if src_in.starts_with("@") {
+        let a = asset_entry_src(assets.clone(), src_in[1u64..src_in.len()].clone())
+        if a.len() > 0u64 { return a }
+    }
+    let a2 = asset_entry_src(assets.clone(), src_in.clone())
+    if a2.len() > 0u64 { return a2 }
+    src_in.clone()
+}
+
+pub fn registry_font_src(assets: YVal, fonts: YVal, family: str, weight: f64) -> str {
+    let src = ""
+    if family.len() == 0u64 { return "" }
+    if y_kind(fonts.clone()) == "seq" {
+        let best_w = 1000000.0
+        for i in 0..y_len(fonts.clone()) {
+            let ev = yidx(fonts.clone(), i) ?? .Null
+            let fam = ystr(yget(ev.clone(), "family") ?? .Null)
+            if fam == family {
+                let w = ynum_or(yget(ev.clone(), "weight") ?? .Null, 400.0)
+                let diff = (w - weight).abs()
+                if diff < best_w {
+                    best_w = diff
+                    let aid = ystr(yget(ev.clone(), "asset") ?? .Null)
+                    let direct = ystr(yget(ev.clone(), "src") ?? .Null)
+                    if aid.len() > 0u64 { src = asset_entry_src(assets.clone(), aid.clone()) }
+                    if src.len() == 0u64 && direct.len() > 0u64 { src = direct }
+                }
+            }
+        }
+    } else if y_kind(fonts.clone()) == "map" {
+        let fv = yget(fonts.clone(), family.clone()) ?? .Null
+        match fv.clone() {
+            .Str(sv) => { src = registry_src_ref(assets.clone(), sv) }
+            .Map(_) => {
+                let wkey = "${weight.to_u64()}"
+                match yget(fv.clone(), wkey.clone()) {
+                    .Some(x) => { src = registry_src_ref(assets.clone(), ystr(x)) }
+                    .None => {}
+                }
+                if src.len() == 0u64 {
+                    let aid = ystr(yget(fv.clone(), "asset") ?? .Null)
+                    let direct = ystr(yget(fv.clone(), "src") ?? .Null)
+                    if aid.len() > 0u64 { src = asset_entry_src(assets.clone(), aid.clone()) }
+                    if src.len() == 0u64 && direct.len() > 0u64 { src = direct }
+                }
+                if src.len() == 0u64 {
+                    if weight >= 600.0 { src = registry_src_ref(assets.clone(), ystr(yget(fv.clone(), "bold") ?? .Null)) }
+                    if src.len() == 0u64 { src = registry_src_ref(assets.clone(), ystr(yget(fv.clone(), "regular") ?? .Null)) }
+                }
+            }
+            _ => {}
+        }
+    }
+    src
+}
+
+pub fn resolve_font_path(base_dir: str, assets: YVal, fonts: YVal, font_s: str, family: str, weight: f64) -> str {
+    let out = ""
+    if family.len() > 0u64 {
+        let r = registry_font_src(assets.clone(), fonts.clone(), family.clone(), weight)
+        if r.len() > 0u64 { out = r }
+    }
+    if out.len() == 0u64 && font_s.len() > 0u64 {
+        if font_s.starts_with("@") {
+            out = asset_entry_src(assets.clone(), font_s[1u64..font_s.len()].clone())
+            if out.len() == 0u64 { out = font_s[1u64..font_s.len()].clone() }
+        } else {
+            let r = registry_font_src(assets.clone(), fonts.clone(), font_s.clone(), weight)
+            if r.len() > 0u64 { out = r } else {
+                let a = asset_entry_src(assets.clone(), font_s.clone())
+                if a.len() > 0u64 { out = a } else { out = font_s.clone() }
+            }
+        }
+    }
+    if out.len() == 0u64 { return "" }
+    if out.starts_with("/") { out } else { join_path(base_dir.clone(), out.clone()) }
+}
+
 pub fn compile_style(mut cx: Ctx, v: YVal, palette: YVal, parent_w: f64, parent_h: f64, defs: Defaults) -> Style {
     let st = Style {}
     if y_kind(v.clone()) != "map" {
@@ -604,6 +711,7 @@ pub fn compile_style(mut cx: Ctx, v: YVal, palette: YVal, parent_w: f64, parent_
         st.color = defs.color
         st.fill = defs.fill
         st.font = defs.font.clone()
+        st.font_path = resolve_font_path(cx.base_dir.clone(), cx.assets.clone(), cx.fonts.clone(), st.font.clone(), "", 400.0)
         return st
     }
     check_keys(mut cx, v.clone(), STYLE_KEYS, "style")
@@ -679,6 +787,21 @@ pub fn compile_style(mut cx: Ctx, v: YVal, palette: YVal, parent_w: f64, parent_
         }
     }
     st.font = ystr(yget(v.clone(), "font") ?? .Str(defs.font.clone()))
+    st.font_family = ystr(yget(v.clone(), "font_family") ?? .Str(""))
+    match yget(v.clone(), "font_weight") {
+        .Some(wv) => {
+            match wv.clone() {
+                .Str(ws) => {
+                    if ws == "bold" { st.font_weight = 700.0 }
+                    else if ws == "normal" || ws == "regular" { st.font_weight = 400.0 }
+                    else { st.font_weight = ynum_or(wv.clone(), 400.0) }
+                }
+                _ => { st.font_weight = ynum_or(wv.clone(), 400.0) }
+            }
+        }
+        .None => {}
+    }
+    st.font_path = resolve_font_path(cx.base_dir.clone(), cx.assets.clone(), cx.fonts.clone(), st.font.clone(), st.font_family.clone(), st.font_weight)
     match yget(v.clone(), "font_size") {
         .Some(x) => { st.font_size = ynum_or(x, -1.0) }
         .None => { st.font_size = defs.font_size }
@@ -762,7 +885,7 @@ pub fn resolve_asset(mut cx: Ctx, o: Obj, ov: YVal, assets: YVal) -> Obj {
 /// without an explicit `size:`. Uses the embedded bitmap-font metrics:
 /// every character advances `font_size + letter_spacing`, and a line is
 /// `font_size * line_height * 1.15` tall (matching draw_text_obj).
-pub fn text_intrinsic_size(o: Obj) -> (f64, f64) {
+pub fn text_intrinsic_size(o: Obj) -> (f64, f64) needs { std.sys.Fs } {
     let st = o.style.clone()
     let ls = st.letter_spacing
     let base_fs = if st.font_size >= 0.0 { st.font_size } else { 32.0 }
@@ -781,6 +904,7 @@ pub fn text_intrinsic_size(o: Obj) -> (f64, f64) {
         seg_texts.push(o.text.clone())
         seg_sizes.push(base_fs)
     }
+    let fnt = if st.font_path.len() > 0u64 { ft_load_file(st.font_path.clone()) } else { ft_empty_font() }
     let widths: Vec<f64> = Vec.new()
     let cur_w: f64 = 0.0
     let max_w: f64 = 0.0
@@ -789,13 +913,13 @@ pub fn text_intrinsic_size(o: Obj) -> (f64, f64) {
     for si in 0..seg_texts.len() {
         let seg = seg_texts.get_cloned(si) ?? ""
         let fs = seg_sizes.get_cloned(si) ?? base_fs
-        let adv = fs + ls
         let lines = seg.split("\n")
         for li in 0..lines.len() {
             let part = lines.get_cloned(li) ?? ""
-            let n = part.len().to_f64()
-            cur_w = cur_w + n * adv
-            total_chars = total_chars + part.len()
+            let cps = ft_codepoints(part.clone())
+            let line_w = ft_width_px(fnt.clone(), part.clone(), fs, ls)
+            cur_w = cur_w + line_w
+            total_chars = total_chars + cps.len()
             max_w = max_w.max(cur_w)
             if li + 1u64 < lines.len() {
                 widths.push(cur_w)
@@ -809,7 +933,7 @@ pub fn text_intrinsic_size(o: Obj) -> (f64, f64) {
     (max_w, total_lines.to_f64() * base_fs * lh)
 }
 
-pub fn compile_obj(mut cx: Ctx, ov: YVal, assets: YVal, components: YVal, fps: f64, canvas_w: f64, canvas_h: f64, parent_w: f64, parent_h: f64, defs_in: Defaults) -> Obj {
+pub fn compile_obj(mut cx: Ctx, ov: YVal, assets: YVal, components: YVal, fps: f64, canvas_w: f64, canvas_h: f64, parent_w: f64, parent_h: f64, defs_in: Defaults) -> Obj needs { std.sys.Fs } {
     let o = Obj.bare()
     o.id = ystr(yget(ov.clone(), "id") ?? .Null)
     o.otype = normalize_type(ystr(yget(ov.clone(), "type") ?? .Str("rect")))
@@ -1222,7 +1346,7 @@ pub fn merge_map_under(base: YVal, over: YVal) -> YVal {
     out
 }
 
-pub fn compile_composition(mut cx: Ctx, cv: YVal, assets_in: YVal, components_in: YVal, settings: Settings) -> Composition {
+pub fn compile_composition(mut cx: Ctx, cv: YVal, assets_in: YVal, components_in: YVal, settings: Settings) -> Composition needs { std.sys.Fs } {
     let assets = merge_map_under(assets_in.clone(), yget(cv.clone(), "assets") ?? .Null)
     let components = merge_map_under(components_in.clone(), yget(cv.clone(), "components") ?? .Null)
     let saved_palette = cx.palette.clone()
@@ -1489,6 +1613,8 @@ pub fn compile_project(root_in: YVal, base_dir: str, var_overrides: Map<str, str
     p.assets = yget(root.clone(), "assets") ?? .Null
     p.fonts = yget(root.clone(), "fonts") ?? .Null
     p.components = yget(root.clone(), "components") ?? .Null
+    cx.assets = p.assets.clone()
+    cx.fonts = p.fonts.clone()
     if yhas(root.clone(), "characters") || yhas(root.clone(), "physics") {
         diag_warn(mut cx, "MB201", "characters/physics are not supported in MotionBlood v1 (ignored)")
     }
@@ -1595,7 +1721,7 @@ test "text without size gets measured intrinsic box" {
     let c = p.compositions.get_cloned(0u64) ?? Composition {}
     let l = c.layers.get_cloned(0u64) ?? Layer {}
     let o = l.objects.get_cloned(0u64) ?? Obj.bare()
-    assert o.size.0 == 110.0
+    assert o.size.0 > 70.0 && o.size.0 < 70.5
     assert o.size.1 > 0.0
 }
 

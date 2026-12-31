@@ -1,0 +1,223 @@
+namespace motionblood
+
+// Native audio decoding / mixing for MP4 muxing (no external tools).
+// Supports RIFF/WAVE PCM (8/16/24/32-bit integer, mono or multi-channel) and
+// mixes clips into a 16-bit PCM buffer that the MP4 muxer stores in a
+// QuickTime `sowt` (PCM S16LE) audio track.
+
+pub struct WavAudio {
+    ok: bool = false
+    rate: u64 = 48000u64
+    channels: u64 = 2u64
+    bits: u64 = 16u64
+    samples: Vec<i16> = Vec.new()
+    frames: u64 = 0u64
+}
+
+pub struct AudioTrack {
+    ok: bool = false
+    rate: u64 = 48000u64
+    channels: u64 = 2u64
+    bits: u64 = 16u64
+    nframes: u64 = 0u64
+    pcm: Vec<u8> = Vec.new()
+}
+
+pub fn au_u16(b: Vec<u8>, off: u64) -> u64 {
+    if off + 1u64 >= b.len() { return 0u64 }
+    b[off].to_u64() | (b[off + 1u64].to_u64() << 8u64)
+}
+
+pub fn au_u32(b: Vec<u8>, off: u64) -> u64 {
+    if off + 3u64 >= b.len() { return 0u64 }
+    b[off].to_u64() | (b[off + 1u64].to_u64() << 8u64) | (b[off + 2u64].to_u64() << 16u64) | (b[off + 3u64].to_u64() << 24u64)
+}
+
+pub fn au_i16(b: Vec<u8>, off: u64) -> i64 {
+    let v = au_u16(b, off)
+    if v >= 32768u64 { v.to_i64() - 65536i64 } else { v.to_i64() }
+}
+
+pub fn wav_decode(bytes: Vec<u8>) -> WavAudio {
+    let w = WavAudio {}
+    if bytes.len() < 44u64 { return w }
+    if au_u32(bytes.clone(), 0u64) != 0x46464952u64 { return w }  // "RIFF"
+    if au_u32(bytes.clone(), 8u64) != 0x45564157u64 { return w }  // "WAVE"
+    let mut_p = 12u64
+    let tag = 1u64
+    let mut_tag = tag
+    let channels = 0u64
+    let mut_ch = channels
+    let rate = 0u64
+    let mut_rate = rate
+    let bits = 16u64
+    let mut_bits = bits
+    let mut_data_off = 0u64
+    let mut_data_len = 0u64
+    while mut_p + 8u64 <= bytes.len() {
+        let id = au_u32(bytes.clone(), mut_p)
+        let sz = au_u32(bytes.clone(), mut_p + 4u64)
+        let body = mut_p + 8u64
+        if id == 0x20746D66u64 {  // "fmt "
+            if body + 16u64 <= bytes.len() {
+                mut_tag = au_u16(bytes.clone(), body)
+                mut_ch = au_u16(bytes.clone(), body + 2u64)
+                mut_rate = au_u32(bytes.clone(), body + 4u64)
+                mut_bits = au_u16(bytes.clone(), body + 14u64)
+                if mut_tag == 0xFFFEu64 && sz >= 26u64 && body + 26u64 <= bytes.len() {
+                    mut_tag = au_u16(bytes.clone(), body + 24u64)
+                }
+            }
+        } else if id == 0x61746164u64 {  // "data"
+            mut_data_off = body
+            let avail = bytes.len() - body
+            mut_data_len = if sz < avail { sz } else { avail }
+        }
+        let step = 8u64 + sz + (sz & 1u64)
+        if step == 0u64 { break }
+        mut_p = mut_p + step
+    }
+    if mut_tag != 1u64 && mut_tag != 3u64 { return w }
+    if mut_ch == 0u64 || mut_rate == 0u64 || mut_bits == 0u64 || mut_data_len == 0u64 { return w }
+    if mut_tag == 3u64 { return w }
+    let bps = mut_bits / 8u64
+    if bps == 0u64 { return w }
+    let nsamp = mut_data_len / bps
+    let samples: Vec<i16> = Vec.new()
+    for i in 0..nsamp {
+        let off = mut_data_off + i * bps
+        if mut_bits == 8u64 {
+            let v = bytes[off].to_i64() - 128i64
+            samples.push(au_clamp16(v * 256i64))
+        } else if mut_bits == 16u64 {
+            samples.push(au_clamp16(au_i16(bytes.clone(), off)))
+        } else if mut_bits == 24u64 {
+            let raw = bytes[off].to_i64() | (bytes[off + 1u64].to_i64() << 8i64) | (bytes[off + 2u64].to_i64() << 16i64)
+            let v = if raw >= 8388608i64 { raw - 16777216i64 } else { raw }
+            samples.push(au_clamp16(v >> 8i64))
+        } else if mut_bits == 32u64 {
+            let raw = au_u32(bytes.clone(), off)
+            let v = if raw >= 2147483648u64 { raw.to_i64() - 4294967296i64 } else { raw.to_i64() }
+            samples.push(au_clamp16(v >> 16i64))
+        }
+    }
+    w.ok = true
+    w.rate = mut_rate
+    w.channels = mut_ch
+    w.bits = mut_bits
+    w.frames = samples.len() / mut_ch
+    w.samples = samples
+    w
+}
+
+pub fn wav_load(path: str) -> WavAudio needs { std.sys.Fs } {
+    let bytes = try { std.sys.Fs.read(path)? } catch { _ => return WavAudio {} }
+    wav_decode(bytes)
+}
+
+pub fn au_clamp16(x: i64) -> i16 {
+    let v = if x < -32768i64 { -32768i64 } else if x > 32767i64 { 32767i64 } else { x }
+    v.to_i16()
+}
+
+pub fn audio_new_mix(rate: u64, channels: u64, dur_s: f64) -> Vec<f64> {
+    let n = (dur_s.max(0.0) * rate.to_f64()).round().to_u64()
+    Vec.filled(n * channels, 0.0)
+}
+
+// Mix a decoded WAV clip into a float stereo/multi-channel mix buffer.
+pub fn audio_mix_clip(mut mix: Vec<f64>, out_rate: u64, out_channels: u64, clip: WavAudio, out_start_s: f64, src_offset_s: f64, dur_s: f64, gain_db: f64, fade_in_s: f64, fade_out_s: f64) {
+    if !clip.ok || clip.channels == 0u64 || clip.rate == 0u64 { return }
+    let total_frames = mix.len() / out_channels
+    if total_frames == 0u64 { return }
+    let total_s = total_frames.to_f64() / out_rate.to_f64()
+    let out_start = (out_start_s * out_rate.to_f64()).round().to_i64()
+    let src_start = (src_offset_s * clip.rate.to_f64()).round().to_i64()
+    let want = if dur_s > 0.0 { (dur_s * out_rate.to_f64()).round().to_u64() } else { total_frames }
+    let src_frames = clip.frames
+    // no resampling: only mix when sample rates match (common case: 48 kHz)
+    if clip.rate != out_rate {
+        // simple nearest-neighbour resample ratio
+        let ratio = clip.rate.to_f64() / out_rate.to_f64()
+        for oi in 0..want {
+            let ofi = out_start + oi.to_i64()
+            if ofi < 0i64 || ofi.to_u64() >= total_frames { continue }
+            let si = src_start + (oi.to_f64() * ratio).round().to_i64()
+            if si < 0i64 || si.to_u64() >= src_frames { continue }
+            let t = ofi.to_f64() / out_rate.to_f64()
+            let g = audio_clip_gain(t, out_start.to_f64() / out_rate.to_f64(), (out_start + want.to_i64()).to_f64() / out_rate.to_f64(), total_s, gain_db, fade_in_s, fade_out_s)
+            for ch in 0..out_channels {
+                let cs = if ch < clip.channels { ch } else if clip.channels == 1u64 { 0u64 } else { ch % clip.channels }
+                let v = (clip.samples.get_cloned(si.to_u64() * clip.channels + cs) ?? 0i16).to_f64() / 32768.0
+                let idx = ofi.to_u64() * out_channels + ch
+                mix[idx] = (mix.get_cloned(idx) ?? 0.0) + v * g
+            }
+        }
+        return
+    }
+    for oi in 0..want {
+        let ofi = out_start + oi.to_i64()
+        if ofi < 0i64 || ofi.to_u64() >= total_frames { continue }
+        let si = src_start + oi.to_i64()
+        if si < 0i64 || si.to_u64() >= src_frames { continue }
+        let t = ofi.to_f64() / out_rate.to_f64()
+        let g = audio_clip_gain(t, out_start.to_f64() / out_rate.to_f64(), (out_start + want.to_i64()).to_f64() / out_rate.to_f64(), total_s, gain_db, fade_in_s, fade_out_s)
+        for ch in 0..out_channels {
+            let cs = if ch < clip.channels { ch } else if clip.channels == 1u64 { 0u64 } else { ch % clip.channels }
+            let v = (clip.samples.get_cloned(si.to_u64() * clip.channels + cs) ?? 0i16).to_f64() / 32768.0
+            let idx = ofi.to_u64() * out_channels + ch
+            mix[idx] = (mix.get_cloned(idx) ?? 0.0) + v * g
+        }
+    }
+}
+
+pub fn audio_clip_gain(t: f64, clip_start: f64, clip_end: f64, total_s: f64, gain_db: f64, fade_in_s: f64, fade_out_s: f64) -> f64 {
+    let g = 10.0f64.pow(gain_db / 20.0)
+    let mut_g = g
+    if fade_in_s > 0.0 {
+        let dt = t - clip_start
+        if dt < fade_in_s { mut_g = mut_g * (dt / fade_in_s).clamp(0.0, 1.0) }
+    }
+    if fade_out_s > 0.0 {
+        let left = clip_end - t
+        if left < fade_out_s { mut_g = mut_g * (left / fade_out_s).clamp(0.0, 1.0) }
+    }
+    let _ = total_s
+    mut_g
+}
+
+pub fn audio_finalize(mix: Vec<f64>, rate: u64, channels: u64) -> AudioTrack {
+    let tr = AudioTrack {}
+    let nframes = mix.len() / channels
+    let pcm: Vec<u8> = Vec.new()
+    for i in 0..mix.len() {
+        let v = (mix.get_cloned(i) ?? 0.0).clamp(-1.0, 1.0)
+        let s = (v * 32767.0).round().to_i64()
+        pcm.push((s & 0xFFi64).to_u8())
+        pcm.push(((s >> 8i64) & 0xFFi64).to_u8())
+    }
+    tr.ok = nframes > 0u64
+    tr.rate = rate
+    tr.channels = channels
+    tr.bits = 16u64
+    tr.nframes = nframes
+    tr.pcm = pcm
+    tr
+}
+
+test "wav decode handles pcm16 stereo" {
+    // minimal 2-frame stereo 48kHz PCM16 WAV: L=1000,-1000 R=2000,-2000
+    let b: Vec<u8> = Vec.new()
+    let raw = [82u8, 73, 70, 70, 44, 0, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32, 16, 0, 0, 0, 1, 0, 2, 0, 128, 187, 0, 0, 0, 0, 0, 0, 4, 0, 16, 0, 100, 97, 116, 97, 8, 0, 0, 0, 232, 3, 208, 7, 24, 252, 48, 248]
+    for x in raw { b.push(x) }
+    let w = wav_decode(b)
+    assert w.ok
+    assert w.rate == 48000u64
+    assert w.channels == 2u64
+    assert w.frames == 2u64
+    assert w.samples.len() == 4u64
+    assert (w.samples.get_cloned(0u64) ?? 0i16).to_i64() == 1000i64
+    assert (w.samples.get_cloned(1u64) ?? 0i16).to_i64() == 2000i64
+    assert (w.samples.get_cloned(2u64) ?? 0i16).to_i64() == -1000i64
+    assert (w.samples.get_cloned(3u64) ?? 0i16).to_i64() == -2000i64
+}

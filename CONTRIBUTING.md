@@ -7,7 +7,8 @@ MotionBlood engine (CLI: `motionblood`) written in Blood.
 
 1. Install [Blood](https://github.com/anomalyco/blood) 0.0.25+
    (`curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh`).
-2. Ensure `ffmpeg` is on your `PATH` for `--mp4` renders.
+2. No external tools are required for rendering or MP4 output (`--mp4` uses
+   the built-in H.264 encoder in `mp4.blood`).
 3. From the repository root:
 
 ```bash
@@ -49,7 +50,8 @@ Include:
 - Follow the surrounding Blood style (namespaces, `pub fn`, `needs`/`fails`,
   explicit clones where ownership requires).
 - Prefer small, focused functions in the existing module (`value.blood`,
-  `model.blood`, `expr.blood`, `render.blood`, `three.blood`, `main.blood`).
+  `model.blood`, `expr.blood`, `render.blood`, `three.blood`, `font.blood`,
+  `audio.blood`, `mp4.blood`, `main.blood`).
 - Determinism is a hard requirement: no time/randomness/IO inside frame
   evaluation.
 

@@ -4,6 +4,34 @@ All notable changes to MotionBlood are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Native TrueType font engine (`font.blood`): pure-Blood parser/rasterizer for
+  `.ttf` (`glyf` simple + compound glyphs, `cmap` 4/6/12, `hmtx`, optional
+  `kern`), anti-aliased coverage rasterization with glyph caching. Embedded
+  default **Hack** Regular + Bold (MIT License, subset) with Latin-1,
+  punctuation, arrows, math signs and box drawing; user fonts resolve from
+  `assets:` (`type: font` + `@asset`), the `fonts:` registry
+  (`family`/`weight`/`asset`), `style.font`, `style.font_family`,
+  `style.font_weight`. Text layout measures real font metrics, decodes UTF-8
+  codepoints, and falls back to the default font for missing glyphs.
+- Native audio muxing: `audio.blood` decodes RIFF/WAVE PCM (8/16/24/32-bit),
+  mixes timeline audio clips / project `audio` assets with `gain_db`,
+  `fade_in`/`fade_out`, and `mp4.blood` writes a PCM (`sowt`) audio track with
+  `tkhd`/`smhd`/`stbl` alongside the H.264 video. New `render --audio FILE`
+  override; the intro example timeline now includes its score asset.
+- Native H.264/MP4 encoding (`motionblood render --mp4`) implemented in Blood
+  (`mp4.blood`): H.264 Constrained Baseline all-IDR stream, 4:2:0, CAVLC,
+  Intra16x16 luma/chroma prediction, transform/quantization and an ISO BMFF
+  muxer. The `motionblood` binary now has zero runtime dependencies — no
+  `ffmpeg` needed for MP4 output.
+
+### Changed
+- `render --mp4` no longer shells out to `ffmpeg`; `doctor` reports the native
+  encoder, font engine and audio muxer instead of probing for ffmpeg. Audio
+  from timeline/project WAV assets is mixed in natively (no external tool).
+
 ## [1.0.0] — 2026-12-31
 
 First production release of the MotionBlood engine (CLI: `motionblood`).
@@ -32,7 +60,7 @@ First production release of the MotionBlood engine (CLI: `motionblood`).
   reverse, loop/ping-pong/hold and freeze-frame controls.
 - CLI: `check`, `info`, `assets`, `frame`, `render`, `snapshot`, `lint`,
   `doctor`, `docs`; strict/permissive validation overrides; PNG/JPEG/PPM
-  output; ffmpeg MP4 encoding with pinned frame count.
+  output; native H.264 MP4 encoding with pinned frame count (no ffmpeg).
 - Complete AI-agent skill (`skills/motionblood-video`) with workflow,
   cheatsheet, cookbook, troubleshooting, 3D guide and full-schema sample.
 - Bundled examples: demo, timeline, full-schema, native-3d, 2D solar system,
@@ -74,7 +102,7 @@ First production release of the MotionBlood engine (CLI: `motionblood`).
 ### Known limits
 - `preview`, `catalog`, `add`, `keyframes`, `--batch` return `MB301`.
 - Characters/rigs, physics and `audio_react` warn `MB201` and are ignored.
-- No SSAA, video/audio clips, audio muxing or TTF font shaping.
+- No SSAA, video clips, compressed audio codec encoding, or full OpenType shaping (TrueType `.ttf` fonts, including user-supplied fonts, and WAV PCM audio muxing are supported natively).
 - Composition-scope `motion_blur`, `displacement_map`, `directional_fade`,
   `rim_light`, `inner_shadow` are validated but not applied.
 
