@@ -1,7 +1,7 @@
-schema: motionrust/v1
+schema: motionblood/v1
 validation: strict
 project:
-  name: "MotionBoood Demo"
+  name: "MotionBlood Demo"
   settings:
     width: 640
     height: 360
@@ -14,7 +14,7 @@ project:
         sky: "#38bdf8"
         coral: "#fb7185"
 variables:
-  title: "HELLO MOTIONBOOOD"
+  title: "HELLO MOTIONBLOOD"
 compositions:
   - id: main
     camera:

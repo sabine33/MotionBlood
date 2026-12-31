@@ -1,7 +1,7 @@
-schema: motionrust/v1
+schema: motionblood/v1
 validation: strict
 project:
-  name: "Solar System - MotionBoood"
+  name: "Solar System - MotionBlood"
   settings:
     width: 960
     height: 540
@@ -272,7 +272,7 @@ compositions:
             style: {font_size: 30, color: "$ink", align: center, letter_spacing: 6}
           - id: credit
             type: text
-            text: "RENDERED IN BLOOD BY MOTIONBOOOD"
+            text: "RENDERED IN BLOOD BY MOTIONBLOOD"
             anchor: center
             position: [480, 514]
             style: {font_size: 13, color: "$dim", align: center, letter_spacing: 3}

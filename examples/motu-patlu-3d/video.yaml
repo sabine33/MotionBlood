@@ -1,7 +1,7 @@
-schema: "motionrust/v1"
+schema: "motionblood/v1"
 validation: "strict"
 project:
-  name: "Motu Patlu 3D Walk - MotionBoood"
+  name: "Motu Patlu 3D Walk - MotionBlood"
   settings:
     width: 1280
     height: 720
@@ -1458,7 +1458,7 @@ compositions:
               letter_spacing: 4
           - id: "sub"
             type: "text"
-            text: "REALISTIC 3D WALK \u00b7 MOTIONBOOOD BLOOD ENGINE"
+            text: "REALISTIC 3D WALK \u00b7 MOTIONBLOOD BLOOD ENGINE"
             position: [42, 84]
             style:
               font_size: 13

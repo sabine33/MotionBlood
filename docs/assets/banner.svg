@@ -25,6 +25,6 @@
     <text x="72" y="118" fill="#fb7185" font-size="22" letter-spacing="7">MOTIONSCRIPT · BLOOD · DETERMINISTIC</text>
     <text x="68" y="218" fill="#f8fafc" font-size="92" font-weight="700" letter-spacing="2">Motion<tspan fill="#fb7185">Blood</tspan></text>
     <text x="72" y="272" fill="#cbd5e1" font-size="27">Declarative YAML → frames, MP4 and native 3D — no GPU, no browser, no Node.</text>
-    <text x="72" y="316" fill="#93c5fd" font-size="20">MotionRust-compatible · schema motionrust/v1 · single native binary · v1.0.0</text>
+    <text x="72" y="316" fill="#93c5fd" font-size="20">MotionScript schema motionblood/v1 · single native binary · v1.0.0</text>
   </g>
 </svg>

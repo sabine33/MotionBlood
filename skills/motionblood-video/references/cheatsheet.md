@@ -1,6 +1,6 @@
-# MotionBoood MotionScript cheatsheet (`motionrust/v1`, v1.0.0)
+# MotionBlood MotionScript cheatsheet (`motionblood/v1`, v1.0.0)
 
-Compact reference for what **MotionBoood** accepts and renders. Source of
+Compact reference for what **MotionBlood** accepts and renders. Source of
 truth: `model.blood` key lists, `render.blood`, `three.blood`, `main.blood`.
 Strict validation rejects any key not listed here (`E001`).
 
@@ -30,7 +30,7 @@ Allowed (`ROOT_KEYS`):
 `variables`, `project`, `includes`, `assets`, `fonts`, `components`,
 `characters`, `physics`, `compositions`, `timelines`.
 
-* `schema`: REQUIRED, must be exactly `motionrust/v1` (`E002` otherwise).
+* `schema`: REQUIRED, must be exactly `motionblood/v1` (`E002` otherwise).
 * `validation`: `strict` (default) or `permissive`. `--strict`/`--permissive`
   CLI flags override. Unknown key → `E001` strict / `W001` permissive.
 * `default_composition`: must match a composition id (`E009` if not).
@@ -464,7 +464,7 @@ both via scalar x; `scale` scalar sets both.
 | --- | --- | --- |
 | `E000` | error | unreadable project/include, YAML parse failure |
 | `E001` | error | unknown key (strict validation) |
-| `E002` | error | schema not `motionrust/v1` |
+| `E002` | error | schema not `motionblood/v1` |
 | `E003` | error | `project.name` missing/empty |
 | `E004` | error | width/height <= 0 or no compositions |
 | `E005` | error | composition `file:` but no layers loaded |

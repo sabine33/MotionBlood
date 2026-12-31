@@ -1,7 +1,7 @@
-schema: motionrust/v1
+schema: motionblood/v1
 validation: strict
 project:
-  name: "Native 3D Orbit - MotionBoood"
+  name: "Native 3D Orbit - MotionBlood"
   settings:
     width: 960
     height: 540

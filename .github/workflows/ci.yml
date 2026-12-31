@@ -25,18 +25,18 @@ jobs:
         run: |
           blood pkg fetch
           blood test
-          blood build -o motionboood
-          ./motionboood doctor
+          blood build -o motionblood
+          ./motionblood doctor
 
       - name: Validate bundled examples
         run: |
-          for f in examples/*/video.yaml skills/motionboood-video/references/full-schema-example.yaml; do
+          for f in examples/*/video.yaml skills/motionblood-video/references/full-schema-example.yaml; do
             echo "== $f"
-            ./motionboood check "$f"
-            ./motionboood lint "$f" --strict
+            ./motionblood check "$f"
+            ./motionblood lint "$f" --strict
           done
 
       - name: Smoke render MP4
         run: |
-          ./motionboood render examples/demo/video.yaml --output /tmp/mb-out --format ppm --mp4
+          ./motionblood render examples/demo/video.yaml --output /tmp/mb-out --format ppm --mp4
           test -s /tmp/mb-out/final.mp4

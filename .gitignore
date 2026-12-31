@@ -6,8 +6,8 @@
 *.exp
 *.o
 *.obj
-/motionboood
+/motionblood
 
 output/
-.motionrust/
+.motionblood/
 examples/*/output/

@@ -1,8 +1,8 @@
-# MotionBoood cookbook (recipes rendered with the v1.0.0 engine)
+# MotionBlood cookbook (recipes rendered with the v1.0.0 engine)
 
 Every recipe is a complete or drop-in `video.yaml` fragment valid under
-`schema: motionrust/v1` strict validation. Run
-`motionboood check <project>` and `motionboood lint <project>` on your
+`schema: motionblood/v1` strict validation. Run
+`motionblood check <project>` and `motionblood lint <project>` on your
 assembled file, then `snapshot` / `render`.
 
 Remember: shapes without `size` default to 160×100; `position` places the
@@ -14,7 +14,7 @@ advance = `font_size + letter_spacing`).
 ## 1. Title card (gradient background, centered text, fade/slide)
 
 ```yaml
-schema: motionrust/v1
+schema: motionblood/v1
 project:
   name: "Title Card"
   settings:
@@ -79,7 +79,7 @@ inside settings are rejected under strict validation (`E001`).
 ## 2. Kinetic typography (spans + word/line reveal + curved text)
 
 ```yaml
-schema: motionrust/v1
+schema: motionblood/v1
 project:
   name: "Kinetic Type"
   settings: {width: 1280, height: 720, fps: 30, duration: 5s, background: "#0b1020"}
@@ -132,7 +132,7 @@ compositions:
 ## 3. Glow orb, particles and screen blending
 
 ```yaml
-schema: motionrust/v1
+schema: motionblood/v1
 project:
   name: "Particles"
   settings: {width: 1280, height: 720, fps: 30, duration: 6s, background: "#050816"}
@@ -193,7 +193,7 @@ with transparent outer stops fake soft glow without an effect budget.
 ## 4. Path morph + spinning star/polygon
 
 ```yaml
-schema: motionrust/v1
+schema: motionblood/v1
 project:
   name: "Morph"
   settings: {width: 960, height: 540, fps: 30, duration: 4s, background: "#0f172a"}
@@ -251,7 +251,7 @@ blending use `morph_path:` + `morph: 0.0..1.0`.
 ## 5. Timeline film with work area
 
 ```yaml
-schema: motionrust/v1
+schema: motionblood/v1
 default_timeline: film
 project:
   name: "Film"
@@ -294,7 +294,7 @@ timelines:
           - {id: c3, composition: outro, start: 7s, duration: 3s}
 ```
 
-Render with `motionboood render film.yaml --timeline film --output out --format ppm --mp4`.
+Render with `motionblood render film.yaml --timeline film --output out --format ppm --mp4`.
 Without `--timeline`, `default_timeline` is used when no `--composition` is
 given. `work_area` restricts rendered times; `render --timeline` writes frames
 starting at 0 for the work-area duration.
@@ -304,7 +304,7 @@ starting at 0 for the work-area duration.
 ## 6. Components + variables + shell variants
 
 ```yaml
-schema: motionrust/v1
+schema: motionblood/v1
 variables:
   title: "LAUNCH"
   accent: "#38bdf8"
@@ -343,7 +343,7 @@ Render variants without `--batch` (MB301):
 ```bash
 for row in "LAUNCH|#38bdf8" "BETA|#fb7185"; do
   title="${row%%|*}"; accent="${row##*|}"
-  motionboood render video.yaml --var "title=$title" --var "accent=$accent" \
+  motionblood render video.yaml --var "title=$title" --var "accent=$accent" \
     --output "renders/$title" --format ppm --mp4
 done
 ```
@@ -355,7 +355,7 @@ Required params missing on an instance → `E032`; unknown component → `E030`.
 ## 7. 2D camera zoom/pan/roll
 
 ```yaml
-schema: motionrust/v1
+schema: motionblood/v1
 project:
   name: "Camera"
   settings: {width: 1280, height: 720, fps: 30, duration: 6s, background: "#0b1020"}
@@ -387,7 +387,7 @@ opposite the direction; rotation rolls around target. `camera.zoom <= 0` is
 ## 8. Composition effects stack (animated blur, chromatic, wave)
 
 ```yaml
-schema: motionrust/v1
+schema: motionblood/v1
 project:
   name: "FX"
   settings: {width: 960, height: 540, fps: 30, duration: 4s, background: "#0b1020"}
@@ -435,7 +435,7 @@ project/
 ```
 
 ```yaml
-schema: motionrust/v1
+schema: motionblood/v1
 project:
   name: "Assets"
   settings: {width: 960, height: 540, fps: 30, duration: 3s, background: "#0b1020"}
@@ -467,7 +467,7 @@ pins a frame; otherwise `animation:` cycles `floor(t * 10) % columns`.
 ## 10. Native 3D orrery (minimal)
 
 ```yaml
-schema: motionrust/v1
+schema: motionblood/v1
 project:
   name: "3D Orbit"
   settings: {width: 960, height: 540, fps: 30, duration: 6s, background: "#050914"}
@@ -548,7 +548,7 @@ clips nest timelines. `asset:` clips draw an image full-frame.
   type: text
   position: [120, 160]
   size: [300, 0]
-  text: "MotionBoood renders declarative YAML with a fast CPU renderer."
+  text: "MotionBlood renders declarative YAML with a fast CPU renderer."
   style:
     font_size: 22
     color: "#cbd5e1"
@@ -568,19 +568,19 @@ box width or `style.max_width` without wrap.
 ## 13. QA loop recipes
 
 ```bash
-motionboood check  video.yaml
-motionboood info   video.yaml
-motionboood assets video.yaml
-motionboood lint   video.yaml --json
-motionboood snapshot video.yaml --at "0.5s,2s,4s" --output /tmp/snaps --format jpg
-motionboood frame  video.yaml --time 2s --composition main --output /tmp/f.png
-motionboood render video.yaml --output out --format ppm --mp4
+motionblood check  video.yaml
+motionblood info   video.yaml
+motionblood assets video.yaml
+motionblood lint   video.yaml --json
+motionblood snapshot video.yaml --at "0.5s,2s,4s" --output /tmp/snaps --format jpg
+motionblood frame  video.yaml --time 2s --composition main --output /tmp/f.png
+motionblood render video.yaml --output out --format ppm --mp4
 ```
 
 Per-var check/render:
 
 ```bash
-motionboood check video.yaml --var title="A" --var accent="#fb7185"
+motionblood check video.yaml --var title="A" --var accent="#fb7185"
 ```
 
 Measure frames when you cannot view them — see the Python snippet in

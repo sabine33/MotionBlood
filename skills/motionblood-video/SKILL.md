@@ -1,64 +1,63 @@
 ---
-name: motionboood-video
+name: motionblood-video
 description: >-
-  Create, edit, validate, debug and render videos with MotionBoood, the
-  Blood-language MotionRust-compatible renderer (binary `motionboood`, also
-  referred to as MotionBlood). Reads MotionScript YAML (schema motionrust/v1,
-  latest v1 only) and renders deterministic frames, MP4 and a native 3D pass
-  with no GPU/browser. Use for motionboood tasks: check/info/assets/frame/
-  render/snapshot/lint/doctor/docs, `video.yaml` projects, compositions,
-  timelines, components, variables, expressions, effects, 2D camera, native
-  3D mesh/light scenes, bitmap-font text, and diagnostic codes E001/E002/
-  E030/E032/E090/E110/E111/MB114/MB201/MB301. For upstream MotionRust-only
-  features (Rust CLI preview/catalog/add/batch, characters/rigs, physics,
-  audio/video clips, audio_react, SSAA) use the motionrust-video skill.
+  Create, edit, validate, debug and render videos with MotionBlood, the
+  Blood-language declarative MotionScript renderer (binary `motionblood`).
+  Reads MotionScript YAML (schema motionblood/v1, latest v1 only) and renders
+  deterministic frames, MP4 and a native 3D pass with no GPU/browser. Use for
+  motionblood tasks: check/info/assets/frame/render/snapshot/lint/doctor/docs,
+  `video.yaml` projects, compositions, timelines, components, variables,
+  expressions, effects, 2D camera, native 3D mesh/light scenes, bitmap-font
+  text, and diagnostic codes E001/E002/E030/E032/E090/E110/E111/MB114/MB201/
+  MB301. Covers MotionBlood limits (no preview/catalog/add/batch, characters/
+  rigs, physics, audio/video clips, audio_react, SSAA).
 ---
 
-# MotionBoood video creation (Blood fork of MotionRust)
+# MotionBlood video creation (MotionScript renderer in Blood)
 
-MotionBoood is a **declarative MotionScript renderer written entirely in
+MotionBlood is a **declarative MotionScript renderer written entirely in
 [Blood](https://github.com/anomalyco/blood)**. One YAML file (`video.yaml`,
-`schema: motionrust/v1` only) compiles to typed IR, is evaluated per frame and
+`schema: motionblood/v1` only) compiles to typed IR, is evaluated per frame and
 rasterized by a deterministic CPU renderer — no GPU, no browser, no Node. A
-single binary `motionboood` handles 2D graphics, effects, timelines and a
+single binary `motionblood` handles 2D graphics, effects, timelines and a
 native z-buffered 3D pass (`projection: perspective` + `mesh`/`light`).
 
 ```
-video.yaml → variables ${name} → includes merge → validate motionrust/v1
+video.yaml → variables ${name} → includes merge → validate motionblood/v1
            → typed IR (strict/permissive) → evaluate(t) → 2D raster
            → optional native 3D pass behind 2D → camera → effects
            → PNG/JPG/PPM frames | ffmpeg libx264 MP4
 ```
 
-Everything is deterministic: identical input → identical frames. Output is
-visually close to MotionRust but **not bit-identical** (embedded 8×8 bitmap
-font, nearest-neighbour image sampling, box-blur approximations).
+Everything is deterministic: identical input → identical frames. Rendering
+uses an embedded 8×8 bitmap font, nearest-neighbour image sampling and
+box-blur approximations.
 
 **You almost never need the Blood source.** This skill plus its references
 contain the whole supported language. Study the syntax **once, narrowly**:
 
 1. this file (workflow + rules that prevent wasted renders)
 2. `references/cheatsheet.md` — grammar, every supported field, defaults, keys
-3. `references/cookbook.md` — copy-paste recipes rendered with MotionBoood
+3. `references/cookbook.md` — copy-paste recipes rendered with MotionBlood
 4. `references/troubleshooting.md` — diagnostics, blank frames, gotchas
 5. `references/3d.md` — native 3D camera, mesh primitives, materials, lights
 6. `references/full-schema-example.yaml` — self-contained strict-valid sample
 
-Also available from the engine itself: `motionboood docs <topic>` for
+Also available from the engine itself: `motionblood docs <topic>` for
 `schema|objects|effects|expressions|variables|camera|3d|lint|cli`.
 
 ---
 
 ## 1. Locate the engine (build only if missing)
 
-The binary is `motionboood` (project repo usually `~/personal/MotionBoood`).
+The binary is `motionblood` (project repo usually `~/personal/MotionBlood`).
 
 ```bash
-cd ~/personal/MotionBoood
+cd ~/personal/MotionBlood
 export PATH="$HOME/.local/bin:$PATH"       # Blood toolchain
-ls -l motionboood                          # if present, use it directly
-blood pkg fetch && blood test && blood build -o motionboood
-./motionboood doctor                        # version, ffmpeg availability
+ls -l motionblood                          # if present, use it directly
+blood pkg fetch && blood test && blood build -o motionblood
+./motionblood doctor                        # version, ffmpeg availability
 ```
 
 `--mp4` shells to `ffmpeg` on PATH (`libx264`, `yuv420p`); PNG/JPEG/PPM
@@ -76,29 +75,29 @@ Bundled runnable examples in the repo (all pass `check` and `lint`):
 | `examples/walking-man/video.yaml` | FK-rigged procedural walk cycle with parallax |
 | `examples/motu-patlu/video.yaml`, `examples/motu-patlu-3d/video.yaml` | character walks |
 
-Upstream MotionRust projects also run as-is: `examples/graphics-typography`,
-`examples/full-schema`, `examples/3d-solar-system` in the MotionRust repo pass
-`check`; only characters/physics/`audio_react` (and unknown mesh primitives)
-emit warnings and are skipped.
+All bundled examples and `references/full-schema-example.yaml` pass `check`
+and `lint --strict`; unsupported characters/physics/`audio_react` (and unknown
+mesh primitives) emit warnings and are skipped while supported 2D/3D content
+still renders.
 
 ---
 
 ## 2. The CLI contract
 
 ```
-motionboood check    PROJECT [--var k=v ...] [--strict|--permissive]
-motionboood info     PROJECT [--var k=v ...]
-motionboood assets   PROJECT [--var k=v ...]
-motionboood frame    PROJECT [--time 1.5s] [--composition ID|--timeline ID]
+motionblood check    PROJECT [--var k=v ...] [--strict|--permissive]
+motionblood info     PROJECT [--var k=v ...]
+motionblood assets   PROJECT [--var k=v ...]
+motionblood frame    PROJECT [--time 1.5s] [--composition ID|--timeline ID]
                      [--format png|jpg|ppm] [--output out.png] [--var k=v ...]
-motionboood render   PROJECT [--output DIR] [--mp4] [--format png|ppm|jpg]
+motionblood render   PROJECT [--output DIR] [--mp4] [--format png|ppm|jpg]
                      [--composition ID|--timeline ID] [--var k=v ...]
-motionboood snapshot PROJECT [--composition ID|--timeline ID]
+motionblood snapshot PROJECT [--composition ID|--timeline ID]
                      [--at "0,1.5s,3s" | --range 0s,4s --samples N]
                      [--output DIR] [--format png|jpg|ppm] [--var k=v ...]
-motionboood lint     PROJECT [--strict] [--json] [--var k=v ...]
-motionboood doctor   [PROJECT]
-motionboood docs     [schema|objects|effects|expressions|variables|camera|3d|lint|cli]
+motionblood lint     PROJECT [--strict] [--json] [--var k=v ...]
+motionblood doctor   [PROJECT]
+motionblood docs     [schema|objects|effects|expressions|variables|camera|3d|lint|cli]
 ```
 
 Verified behaviour:
@@ -129,7 +128,7 @@ Verified behaviour:
 * Timelines: `render --timeline` renders only `work_area` frames; time `t` is
   absolute timeline time. Nested timeline clips and `+ layer:` filters work.
 * `snapshot` writes review frames (default 5 times: 0, 25%, 50%, 75%, last
-  frame) to `--output` (default `<project>/.motionrust/snapshots`) named
+  frame) to `--output` (default `<project>/.motionblood/snapshots`) named
   `snapshot_<label>_<idx>_t<secs>.<ext>`; `--at` is comma-separated times;
   `--range START,END --samples N` samples evenly.
 * `lint` audits the compiled project (see §13); exit non-zero on errors,
@@ -173,7 +172,7 @@ the format or said "use your judgement", proceed without asking.
 Read only what the task needs: this file, the relevant sections of
 `references/cheatsheet.md`, one matching recipe from `cookbook.md`, and
 `troubleshooting.md` only when a diagnostic fires. Use `grep` on headings or
-`motionboood docs <topic>` instead of reading whole reference files. Do not
+`motionblood docs <topic>` instead of reading whole reference files. Do not
 read Blood source "just in case".
 
 ### 3.3 Research when it improves the video
@@ -186,7 +185,7 @@ structure, not copyrighted text or assets. Skip for purely creative briefs.
 ### 3.4 Write a compact plan first
 
 Cover: deliverable path, aspect/resolution, fps, duration, background,
-audio/narration need (remember MotionBoood does **not** mux audio; if sound is
+audio/narration need (remember MotionBlood does **not** mux audio; if sound is
 required render picture here or plan a separate mux); scene/timeline table
 (composition id, start, duration, purpose, exact on-screen copy, layout
 positions/sizes, safe margins); palette + typography (hex colours, font sizes
@@ -206,8 +205,8 @@ use `variables:` + `${name}` + repeated renders with `--var` (there is no
 ### 3.6 Validate and fix once
 
 ```bash
-motionboood check PROJECT        # must exit 0
-motionboood lint  PROJECT        # layout/asset/static/overflow audit
+motionblood check PROJECT        # must exit 0
+motionblood lint  PROJECT        # layout/asset/static/overflow audit
 ```
 
 Read every diagnostic, fix all errors in one edit pass, re-check. Warnings
@@ -223,7 +222,7 @@ Only make a targeted edit if something is clearly broken/off-screen — do not
 polish tiny aesthetics in a loop. Then render once:
 
 ```bash
-motionboood render PROJECT --output out --format ppm --mp4
+motionblood render PROJECT --output out --format ppm --mp4
 ```
 
 ### Token & time discipline (hard rules)
@@ -232,7 +231,7 @@ motionboood render PROJECT --output out --format ppm --mp4
 - **Plan in words, then write once** — one complete file beats many edits.
 - **Render to judge only once** — `check`/`lint` are cheap; renders are not.
 - **Never read the whole reference set or Blood source** — targeted lookup.
-- **No speculative rebuilds** — only `blood build` if `motionboood` is missing.
+- **No speculative rebuilds** — only `blood build` if `motionblood` is missing.
 - **Stop when it is good**; do not polish indefinitely unless asked.
 
 ### If you cannot see images, measure them
@@ -280,7 +279,7 @@ my-video/
 Minimal valid project:
 
 ```yaml
-schema: motionrust/v1          # REQUIRED — only motionrust/v1 accepted
+schema: motionblood/v1          # REQUIRED — only motionblood/v1 accepted
 validation: strict             # optional: strict (default) | permissive
 default_composition: main      # optional: defaults to first
 default_timeline: film         # optional
@@ -310,7 +309,7 @@ compositions:                  # REQUIRED, ≥ 1
              size: [48, 48], style: {fill: "$sky"}}
 ```
 
-Verify immediately: `motionboood check my-video/video.yaml`.
+Verify immediately: `motionblood check my-video/video.yaml`.
 
 ---
 
@@ -326,9 +325,9 @@ Verify immediately: `motionboood check my-video/video.yaml`.
 * `rotation` spins around `pivot`, which defaults to the **anchor**. Add
   `pivot: center` to spin a shape in place when anchor is default.
 * `scale` multiplies **around `pivot`**; it does not change sibling layout.
-* **Group `scale` in MotionBoood DOES scale child offsets** (unlike upstream
-  MotionRust's quirk). Group `position` moves children rigidly. For whole-scene
-  pan/zoom/roll use the composition `camera:` — don't scale a root group.
+* **Group `scale` in MotionBlood propagates to child offsets.** Group
+  `position` moves children rigidly. For whole-scene pan/zoom/roll use the
+  composition `camera:` — don't scale a root group.
 * Children are positioned in the **parent's local space**, inherit the
   parent's animated position/rotation/scale and opacity. `parent: id` nests a
   sibling object by id (children listed under `children:` also work).
@@ -456,7 +455,7 @@ YAML `|`):
   scientific notation `1e-3`.
 * `hash`/`hash2`/`rand` deterministic `[0,1)`; `noise`/`noise2`/`fbm` value
   noise `[-1,1]`.
-* **Expression pitfalls in MotionBoood:** expression values are scalar.
+* **Expression pitfalls in MotionBlood:** expression values are scalar.
   `position` expression only drives **x** (use separate `x` and `y`
   animations); color/fill/stroke expressions drive **opacity**, not colour
   (use keyframes/tweens for colours); path expression is ignored (use path
@@ -555,7 +554,7 @@ links that timeline as its body (`embedded_tl`); compose by id or let default
 selection render it.
 
 ```bash
-motionboood render film.yaml --timeline film --output out --format ppm --mp4
+motionblood render film.yaml --timeline film --output out --format ppm --mp4
 ```
 
 Without `--timeline`/`--composition`, `render` uses `default_timeline` if
@@ -714,7 +713,7 @@ Read `references/3d.md` before building a 3D scene; see
 
 ## 12. Compatibility & limits (v1)
 
-Implemented: schema `motionrust/v1` only (dual `v1`/`v1.0` alias removed);
+Implemented: schema `motionblood/v1` only (dual `v1`/`v1.0` alias removed);
 root/settings/palette/variables/includes/assets/fonts/components; compositions
 (inline/file/embedded timeline); layers; 2D objects listed in §6; text reveal
 (characters/words/lines), text_path, spans, wrap; gradients/patterns/strokes/
@@ -730,10 +729,9 @@ Diagnosed / skipped (not silently wrong):
 * Unknown/unsupported mesh primitive or malformed `mesh:`/`light:` →
   warning `MB114`, object skipped.
 * `preview`, `catalog`, `add`, `keyframes`, `--batch` → `MB301` error.
-* Video/audio clips, audio mixing, SSAA (rendered 1×), exact MotionRust
-  procedural textures, TTF fonts: not present. MotionBoood does not mux
-  audio into MP4 — render silent video and mux with ffmpeg externally if
-  needed.
+* Video/audio clips, audio mixing, SSAA (rendered 1×), exact procedural-
+  texture parity, TTF fonts: not present. MotionBlood does not mux audio into
+  MP4 — render silent video and mux with ffmpeg externally if needed.
 * Static `morph_path`/`morph` supported on `path` (same numeric count);
   composition-scope `motion_blur`, `displacement_map`, `directional_fade`,
   `rim_light`, `inner_shadow` validated but not applied; per-object effects
@@ -744,16 +742,16 @@ Diagnosed / skipped (not silently wrong):
 * Per-object shadow/glow are hard-edged approximations (no blur).
 * Unknown keys fail strict validation (`E001`); use `validation: permissive`
   or `--permissive` to downgrade to `W001` while iterating.
-* Lint does not implement MotionRust's safe-area/contrast/title-safe audits;
-  it reports missing assets/clip comps (errors), static/empty/offscreen/text
-  overflow/clip overlap/zero-length/empty timeline (warnings).
+* Lint does not implement full title-safe/contrast/WCAG audits; it reports
+  missing assets/clip comps (errors), static/empty/offscreen/text overflow/
+  clip overlap/zero-length/empty timeline (warnings).
 
 ---
 
 ## 13. Lint & diagnostics quick table
 
 Compiler: `E000` I/O/YAML/include, `E001` unknown key (strict), `E002` schema
-must be `motionrust/v1`, `E003` project.name required, `E004` settings/
+must be `motionblood/v1`, `E003` project.name required, `E004` settings/
 compositions invalid, `E005` comp file failed, `E006` comp has no layers,
 `E007` composition missing id, `E008` duplicate composition id, `E009` missing
 default_composition, `E010` missing default_timeline, `E030` unknown component,
@@ -792,7 +790,7 @@ PY
 ```
 
 A non-trivial MP4 is more than a few hundred bytes and contains `moov`;
-`ffprobe` isn't required by MotionBoood itself.
+`ffprobe` isn't required by MotionBlood itself.
 
 ---
 
@@ -807,4 +805,4 @@ A non-trivial MP4 is more than a few hundred bytes and contains `moov`;
 | `references/full-schema-example.yaml` | self-contained strict-valid sample touching the supported 2D schema + 3D composition |
 
 Repo references when checkout available: `README.md`, `examples/*`,
-`motionboood docs <topic>`.
+`motionblood docs <topic>`.

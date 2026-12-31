@@ -4,30 +4,27 @@
 
 # MotionBlood
 
-**Declarative MotionScript video engine written in [Blood](https://github.com/anomalyco/blood) — MotionRust-compatible, deterministic, GPU-free, with native 3D.**
+**Declarative MotionScript video engine written in [Blood](https://github.com/anomalyco/blood) — deterministic, GPU-free, with native 3D.**
 
 [![Release](https://img.shields.io/github/v/release/sabine33/MotionBlood?color=fb7185&label=release)](https://github.com/sabine33/MotionBlood/releases)
 [![CI](https://github.com/sabine33/MotionBlood/actions/workflows/ci.yml/badge.svg)](https://github.com/sabine33/MotionBlood/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-38bdf8.svg)](LICENSE)
-[![Schema](https://img.shields.io/badge/schema-motionrust%2Fv1-38bdf8.svg)](#compatibility)
+[![Schema](https://img.shields.io/badge/schema-motionblood%2Fv1-38bdf8.svg)](#compatibility)
 [![Blood](https://img.shields.io/badge/Blood-0.0.25%2B-fb7185.svg)](https://github.com/anomalyco/blood)
 
 </div>
 
 MotionBlood is a **single-binary, deterministic video renderer** driven by one
-declarative YAML file (`schema: motionrust/v1`). It is a clean-room fork of the
-MotionRust idea written entirely in [Blood](https://github.com/anomalyco/blood):
-no GPU, no browser, no Node, no imperative draw code. Compile a project to
-typed IR, evaluate it at any timestamp, and rasterize 2D layers, effects,
-timelines and a z-buffered native 3D pass on the CPU.
-
-> The engine CLI binary and Blood package are named **`motionboood`**; the
-> product/repository is **MotionBlood**.
+declarative YAML file (`schema: motionblood/v1`). Written entirely in
+[Blood](https://github.com/anomalyco/blood): no GPU, no browser, no Node, no
+imperative draw code. Compile a project to typed IR, evaluate it at any
+timestamp, and rasterize 2D layers, effects, timelines and a z-buffered native
+3D pass on the CPU.
 
 ```console
-$ motionboood check examples/demo/video.yaml
-OK: MotionBoood Demo (1 compositions, 0 timelines, 0 assets)
-$ motionboood render examples/demo/video.yaml --output out --format ppm --mp4
+$ motionblood check examples/demo/video.yaml
+OK: MotionBlood Demo (1 compositions, 0 timelines, 0 assets)
+$ motionblood render examples/demo/video.yaml --output out --format ppm --mp4
 rendered 120 frames to out in 1472ms (~12ms/frame)
 wrote out/final.mp4
 ```
@@ -45,12 +42,12 @@ wrote out/final.mp4
 - **Real 3D behind 2D.** Perspective camera, procedural primitives, materials
   (sun/earth/mars/bands/rings/rock/floor), point/directional/ambient lights,
   space sky, threshold bloom and filmic tonemapping.
-- **Agent-ready.** Ships a complete [MotionBoood video skill](skills/motionboood-video/SKILL.md)
+- **Agent-ready.** Ships a complete [MotionBlood video skill](skills/motionblood-video/SKILL.md)
   with workflow, cheatsheet, cookbook, troubleshooting, 3D guide and full-schema
   sample.
-- **MotionRust-compatible.** Real upstream MotionRust projects
-  (`graphics-typography`, `full-schema`, `3d-solar-system`) compile and render
-  their supported 2D/3D surface out of the box.
+- **MotionScript-native.** One schema (`motionblood/v1`) across 2D, effects,
+  timelines, camera and native 3D, with strict validation and actionable
+  diagnostics.
 
 ## Showcase
 
@@ -78,19 +75,19 @@ cd MotionBlood
 
 blood pkg fetch
 blood test
-blood build -o motionboood
-./motionboood doctor
+blood build -o motionblood
+./motionblood doctor
 
-./motionboood check  examples/demo/video.yaml
-./motionboood lint   examples/demo/video.yaml
-./motionboood snapshot examples/demo/video.yaml --at "0.5s,2s,3.5s"
-./motionboood render examples/demo/video.yaml --output out --format ppm --mp4
+./motionblood check  examples/demo/video.yaml
+./motionblood lint   examples/demo/video.yaml
+./motionblood snapshot examples/demo/video.yaml --at "0.5s,2s,3.5s"
+./motionblood render examples/demo/video.yaml --output out --format ppm --mp4
 ```
 
 ## Minimal project
 
 ```yaml
-schema: motionrust/v1
+schema: motionblood/v1
 project:
   name: "Hello MotionBlood"
   settings:
@@ -132,26 +129,26 @@ compositions:
 ```
 
 ```bash
-motionboood check  hello.yaml
-motionboood render hello.yaml --output out --mp4
+motionblood check  hello.yaml
+motionblood render hello.yaml --output out --mp4
 ```
 
 ## CLI
 
 ```console
-motionboood check    PROJECT [--var k=v ...] [--strict|--permissive]
-motionboood info     PROJECT [--var k=v ...]
-motionboood assets   PROJECT [--var k=v ...]
-motionboood frame    PROJECT [--time 1.5s] [--composition ID|--timeline ID]
+motionblood check    PROJECT [--var k=v ...] [--strict|--permissive]
+motionblood info     PROJECT [--var k=v ...]
+motionblood assets   PROJECT [--var k=v ...]
+motionblood frame    PROJECT [--time 1.5s] [--composition ID|--timeline ID]
                      [--format png|jpg|ppm] [--output out.png] [--var k=v ...]
-motionboood render   PROJECT [--output DIR] [--mp4] [--format png|ppm|jpg]
+motionblood render   PROJECT [--output DIR] [--mp4] [--format png|ppm|jpg]
                      [--composition ID|--timeline ID] [--var k=v ...]
-motionboood snapshot PROJECT [--composition ID|--timeline ID]
+motionblood snapshot PROJECT [--composition ID|--timeline ID]
                      [--at "0,1.5s,3s" | --range 0s,4s --samples N]
                      [--output DIR] [--format png|jpg|ppm] [--var k=v ...]
-motionboood lint     PROJECT [--strict] [--json] [--var k=v ...]
-motionboood doctor   [PROJECT]
-motionboood docs     [schema|objects|effects|expressions|variables|camera|3d|lint|cli]
+motionblood lint     PROJECT [--strict] [--json] [--var k=v ...]
+motionblood doctor   [PROJECT]
+motionblood docs     [schema|objects|effects|expressions|variables|camera|3d|lint|cli]
 ```
 
 - `render` writes deterministic `frame_000000.<ext>` sequences and, with
@@ -165,7 +162,7 @@ motionboood docs     [schema|objects|effects|expressions|variables|camera|3d|lin
 
 | Area | Capabilities |
 | --- | --- |
-| **Schema** | `motionrust/v1` only; strict validation (`E001`) with permissive mode (`W001`); clear diagnostics `E000`–`E111`, `W031`, `W090`, `MB114`, `MB201`, `MB301` |
+| **Schema** | `motionblood/v1` only; strict validation (`E001`) with permissive mode (`W001`); clear diagnostics `E000`–`E111`, `W031`, `W090`, `MB114`, `MB201`, `MB301` |
 | **2D objects** | `rect`, `rounded-rect`, `circle`, `ellipse`, `line`, `polygon`, `star`, `path` (full SVG flattening incl. arcs), `svg` files, `text`, `image`, `sprite`, `group`, `instance` components |
 | **Styling** | Solid/linear/radial gradients, checker/stripes patterns, layered strokes, dash, caps/joins, 14 blend modes, `clip_path` |
 | **Text** | Embedded 8×8 bitmap font, intrinsic box measurement, spans, `characters`/`words`/`lines` reveal, curved text-on-path, word wrap, alignment |
@@ -179,18 +176,18 @@ motionboood docs     [schema|objects|effects|expressions|variables|camera|3d|lin
 
 ## Full AI-agent skill
 
-The complete skill lives at [`skills/motionboood-video/`](skills/motionboood-video/SKILL.md)
-and is also installed into `.agents/skills/motionboood-video` for local agent
+The complete skill lives at [`skills/motionblood-video/`](skills/motionblood-video/SKILL.md)
+and is also installed into `.agents/skills/motionblood-video` for local agent
 discovery.
 
 | File | What it covers |
 | --- | --- |
-| [`SKILL.md`](skills/motionboood-video/SKILL.md) | plan-first workflow, CLI contract, coordinate rules, animation/effects/3D rules, verification |
-| [`references/cheatsheet.md`](skills/motionboood-video/references/cheatsheet.md) | every supported field, default, allowed-key list, diagnostic |
-| [`references/cookbook.md`](skills/motionboood-video/references/cookbook.md) | tested recipes from title cards to 3D orreries |
-| [`references/troubleshooting.md`](skills/motionboood-video/references/troubleshooting.md) | diagnostic fixes, lint findings, blank-frame debugging |
-| [`references/3d.md`](skills/motionboood-video/references/3d.md) | native 3D camera, primitives, materials, lights, sky, bloom |
-| [`references/full-schema-example.yaml`](skills/motionboood-video/references/full-schema-example.yaml) | strict-valid self-contained sample touching the supported schema |
+| [`SKILL.md`](skills/motionblood-video/SKILL.md) | plan-first workflow, CLI contract, coordinate rules, animation/effects/3D rules, verification |
+| [`references/cheatsheet.md`](skills/motionblood-video/references/cheatsheet.md) | every supported field, default, allowed-key list, diagnostic |
+| [`references/cookbook.md`](skills/motionblood-video/references/cookbook.md) | tested recipes from title cards to 3D orreries |
+| [`references/troubleshooting.md`](skills/motionblood-video/references/troubleshooting.md) | diagnostic fixes, lint findings, blank-frame debugging |
+| [`references/3d.md`](skills/motionblood-video/references/3d.md) | native 3D camera, primitives, materials, lights, sky, bloom |
+| [`references/full-schema-example.yaml`](skills/motionblood-video/references/full-schema-example.yaml) | strict-valid self-contained sample touching the supported schema |
 
 ## Examples
 
@@ -203,14 +200,13 @@ discovery.
 | [`examples/solar-system/`](examples/solar-system/video.yaml) | 2D procedural solar system |
 | [`examples/walking-man/`](examples/walking-man/video.yaml) | FK-rigged procedural walk cycle with parallax |
 | [`examples/motu-patlu/`](examples/motu-patlu/video.yaml) · [`motu-patlu-3d/`](examples/motu-patlu-3d/video.yaml) | 2D and 3D character duo walks |
-| [`examples/3d-solar-system/`](examples/3d-solar-system/README.md) | run the upstream MotionRust 3D solar-system film through MotionBlood |
 
-All bundled examples pass `motionboood check` and `motionboood lint --strict`.
+All bundled examples pass `motionblood check` and `motionblood lint --strict`.
 
-## Compatibility with MotionRust
+## Schema & compatibility
 
-Only the latest schema identifier **`motionrust/v1`** is accepted (the old
-dual `v1`/`v1.0` alias was removed). Supported and validated:
+Only the schema identifier **`motionblood/v1`** is accepted (single v1 schema).
+Supported and validated:
 
 - root/project/settings, palette tokens, variables, `includes:`, components,
   assets, compositions (`file:`, embedded timelines), layers, 14 blend modes;
@@ -233,7 +229,7 @@ Diagnosed, not silently wrong:
 ## Architecture
 
 ```
-MotionScript YAML (schema motionrust/v1)
+MotionScript YAML (schema motionblood/v1)
         │
         ▼
 value.blood    YAML → owned value tree, ${var} substitution, includes merge, colour/time/length parsing
@@ -287,19 +283,19 @@ prefix-sum O(n), and image assets decode once per process.
 - No GPU backend, SSAA, video/audio clips or audio muxing.
 - No character rigs, lip-sync, Rapier physics or audio reactivity (`MB201`).
 - Text is ASCII bitmap-font rendered (no TTF shaping); images nearest-neighbour.
-- 3D materials are procedural approximations of MotionRust's, not bit-identical.
+- 3D materials are procedural approximations, not bit-identical across renderers.
 
 ## Contributing
 
 Issues and focused pull requests are welcome — see
-[`CONTRIBUTING.md`](CONTRIBUTING.md). Run `blood test`, `blood build -o motionboood`,
-and `motionboood check`/`lint` on examples before opening a PR.
+[`CONTRIBUTING.md`](CONTRIBUTING.md). Run `blood test`, `blood build -o motionblood`,
+and `motionblood check`/`lint` on examples before opening a PR.
 
 ## Credits & license
 
-- MotionScript format + `motionrust/v1` schema: the [MotionRust](https://github.com/sabine33/MotionRust) project (MIT).
 - Embedded font: public-domain `font8x8_basic` (Daniel Hepper; IBM-derived).
 - Language, standard library, `yaml`/`image` packages: [Blood](https://github.com/anomalyco/blood).
+- Engine, MotionScript schema `motionblood/v1`, examples and skill: MotionBlood contributors (MIT).
 
 Released under the [MIT License](LICENSE). See [`NOTICE.md`](NOTICE.md) for
 third-party attribution. **MotionBlood v1.0.0**

@@ -1,8 +1,8 @@
-schema: motionrust/v1
+schema: motionblood/v1
 validation: strict
 default_timeline: film
 project:
-  name: "MotionBoood Timeline Demo"
+  name: "MotionBlood Timeline Demo"
   settings: {width: 640, height: 360, fps: 30, duration: 6s, background: "#0b1020"}
 compositions:
   - id: intro

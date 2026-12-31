@@ -1,4 +1,4 @@
-namespace motionboood
+namespace motionblood
 
 // Easings, the MotionScript expression language, and animation evaluation.
 // Expressions are deterministic and evaluated per frame: `let` bindings,
@@ -99,7 +99,7 @@ pub fn ease(name: str, t: f64) -> f64 {
         if x >= 1.0 { return 1.0 }
         return (x * n).floor() / n
     }
-    // unknown easing names fall back to linear (MotionRust behaviour)
+    // unknown easing names fall back to linear
     x
 }
 

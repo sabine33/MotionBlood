@@ -223,8 +223,8 @@ dashes = [{"id": f"dash{i}", "type": "rect", "position": [0, 452], "size": [42, 
            "animations": [anim("x", f"980 - mod(time*180 + {i * 180}, 1440)")]} for i in range(8)]
 
 doc = {
-    "schema": "motionrust/v1", "validation": "strict",
-    "project": {"name": "Motu Patlu Walking - MotionBoood",
+    "schema": "motionblood/v1", "validation": "strict",
+    "project": {"name": "Motu Patlu Walking - MotionBlood",
                 "settings": {"width": 854, "height": 480, "fps": 30, "duration": "8s", "background": "#8ec9e8",
                              "color": {"palette": {"ink": "#12212f"}}}},
     "compositions": [{"id": "main", "duration": "8s", "background": "#8ec9e8", "layers": [

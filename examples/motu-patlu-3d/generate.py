@@ -268,8 +268,8 @@ lights = [
 ]
 
 doc = {
-    "schema": "motionrust/v1", "validation": "strict",
-    "project": {"name": "Motu Patlu 3D Walk - MotionBoood",
+    "schema": "motionblood/v1", "validation": "strict",
+    "project": {"name": "Motu Patlu 3D Walk - MotionBlood",
                 "settings": {"width": 1280, "height": 720, "fps": 30, "duration": "8s", "background": "#141b26",
                              "color": {"palette": {"ink": "#f3ede1", "dim": "#9fc0ff"}}}},
     "compositions": [{"id": "main", "duration": "8s", "background": "#141b26",
@@ -287,7 +287,7 @@ doc = {
                 {"id": "title", "type": "text", "text": "MOTU PATLU", "position": [40, 28],
                  "text_reveal": {"mode": "characters", "start": "0.2s", "duration": "1.2s"},
                  "style": {"font_size": 40, "color": "$ink", "letter_spacing": 4}},
-                {"id": "sub", "type": "text", "text": "REALISTIC 3D WALK · MOTIONBOOOD BLOOD ENGINE",
+                {"id": "sub", "type": "text", "text": "REALISTIC 3D WALK · MOTIONBLOOD BLOOD ENGINE",
                  "position": [42, 84], "style": {"font_size": 13, "color": "$dim", "letter_spacing": 2},
                  "animations": [{"preset": "fade-in", "start": "0.8s", "duration": "1s"}]},
             ]},

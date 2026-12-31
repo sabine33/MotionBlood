@@ -1,9 +1,9 @@
-namespace motionboood
+namespace motionblood
 
-// MotionScript (motionrust/v1) -> typed IR. Validation mirrors MotionRust:
-// strict unknown-key rejection, E090 missing effect params, E110/E111-style
-// diagnostics. Unsupported surface (native 3D, characters, physics, audio)
-// compiles to warnings (MB1xx) instead of errors so 2D projects still render.
+// MotionScript (motionblood/v1) -> typed IR. Strict unknown-key rejection,
+// E090 missing effect params, E110/E111-style diagnostics. Unsupported surface
+// (characters, physics, audio_react) compiles to warnings (MB2xx) instead of
+// errors so supported 2D/3D content still renders.
 
 pub struct Diag {
     sev: u64 = 0
@@ -1245,7 +1245,7 @@ pub fn compile_composition(mut cx: Ctx, cv: YVal, assets_in: YVal, components_in
         .None => {}
     }
     if yhas(cv.clone(), "audio_react") {
-        diag_warn(mut cx, "MB201", "composition '${comp.id}' audio_react is not supported in MotionBoood v1")
+        diag_warn(mut cx, "MB201", "composition '${comp.id}' audio_react is not supported in MotionBlood v1")
     }
     check_keys(mut cx, cv.clone(), COMP_KEYS, "composition '${comp.id}'")
     let camv = yget(cv.clone(), "camera") ?? .Null
@@ -1446,8 +1446,8 @@ pub fn compile_project(root_in: YVal, base_dir: str, var_overrides: Map<str, str
     p.root = root.clone()
     check_keys(mut cx, root.clone(), ROOT_KEYS, "root document")
     let schema = ystr(yget(root.clone(), "schema") ?? .Null)
-    if schema != "motionrust/v1" {
-        diag_err(mut cx, "E002", "schema must be 'motionrust/v1' (got '$schema')")
+    if schema != "motionblood/v1" {
+        diag_err(mut cx, "E002", "schema must be 'motionblood/v1' (got '$schema')")
     }
     let validation = ystr(yget(root.clone(), "validation") ?? .Str("strict"))
     cx.strict = validation != "permissive"
@@ -1487,7 +1487,7 @@ pub fn compile_project(root_in: YVal, base_dir: str, var_overrides: Map<str, str
     p.fonts = yget(root.clone(), "fonts") ?? .Null
     p.components = yget(root.clone(), "components") ?? .Null
     if yhas(root.clone(), "characters") || yhas(root.clone(), "physics") {
-        diag_warn(mut cx, "MB201", "characters/physics are not supported in MotionBoood v1 (ignored)")
+        diag_warn(mut cx, "MB201", "characters/physics are not supported in MotionBlood v1 (ignored)")
     }
     let compsv = yget(root.clone(), "compositions") ?? .Null
     if y_kind(compsv.clone()) != "seq" || y_len(compsv.clone()) == 0u64 {
@@ -1549,7 +1549,7 @@ pub fn compile_project(root_in: YVal, base_dir: str, var_overrides: Map<str, str
 }
 
 test "compiles a minimal project" {
-    let root = parse_yaml_text("schema: motionrust/v1\nproject:\n  name: T\n  settings: {width: 640, height: 360, fps: 30, duration: 2s, background: \"#000000\"}\ncompositions:\n  - id: main\n    layers:\n      - id: l\n        objects:\n          - {id: box, type: rect, position: [10, 10], size: [100, 50], style: {fill: \"#ff0000\"}}\n") ?? .Null
+    let root = parse_yaml_text("schema: motionblood/v1\nproject:\n  name: T\n  settings: {width: 640, height: 360, fps: 30, duration: 2s, background: \"#000000\"}\ncompositions:\n  - id: main\n    layers:\n      - id: l\n        objects:\n          - {id: box, type: rect, position: [10, 10], size: [100, 50], style: {fill: \"#ff0000\"}}\n") ?? .Null
     let (p, diags) = provide { std.sys.Host } { compile_project(root, ".", Map.new()) }
     let errs = 0u64
     for d in diags { if d.sev == 1u64 { errs = errs + 1u64 } }
@@ -1576,7 +1576,7 @@ test "strict validation rejects unknown keys and bad schema" {
 }
 
 test "effect missing param is E090" {
-    let root = parse_yaml_text("schema: motionrust/v1\nproject: {name: T, settings: {width: 640, height: 360, fps: 30, duration: 1s}}\ncompositions:\n  - id: main\n    effects: [{type: vignette, amount: 0.3}]\n    layers: [{id: l, objects: [{id: a, type: rect}]}]\n") ?? .Null
+    let root = parse_yaml_text("schema: motionblood/v1\nproject: {name: T, settings: {width: 640, height: 360, fps: 30, duration: 1s}}\ncompositions:\n  - id: main\n    effects: [{type: vignette, amount: 0.3}]\n    layers: [{id: l, objects: [{id: a, type: rect}]}]\n") ?? .Null
     let (_p, diags) = provide { std.sys.Host } { provide { std.sys.Host } { compile_project(root, ".", Map.new()) } }
     let has = false
     for d in diags { if d.code == "E090" { has = true } }
@@ -1584,7 +1584,7 @@ test "effect missing param is E090" {
 }
 
 test "text without size gets measured intrinsic box" {
-    let root = parse_yaml_text("schema: motionrust/v1\nproject: {name: T, settings: {width: 640, height: 360, fps: 30, duration: 1s}}\ncompositions:\n  - id: main\n    layers: [{id: l, objects: [{id: t, type: text, text: \"HELLO\", anchor: center, position: [320, 180], style: {font_size: 20, letter_spacing: 2}}]}] \n") ?? .Null
+    let root = parse_yaml_text("schema: motionblood/v1\nproject: {name: T, settings: {width: 640, height: 360, fps: 30, duration: 1s}}\ncompositions:\n  - id: main\n    layers: [{id: l, objects: [{id: t, type: text, text: \"HELLO\", anchor: center, position: [320, 180], style: {font_size: 20, letter_spacing: 2}}]}] \n") ?? .Null
     let (p, diags) = provide { std.sys.Host } { compile_project(root, ".", Map.new()) }
     let errs = 0u64
     for d in diags { if d.sev == 1u64 { errs = errs + 1u64 } }
@@ -1597,7 +1597,7 @@ test "text without size gets measured intrinsic box" {
 }
 
 test "missing default composition is E009 and permissive downgrades unknown keys" {
-    let root = parse_yaml_text("schema: motionrust/v1\nvalidation: permissive\nproject: {name: T, settings: {width: 640, height: 360, fps: 30, duration: 1s}}\ndefault_composition: nope\ncompositions:\n  - id: main\n    layers: [{id: l, objects: [{id: a, type: rect, bogus_key: 1}]}] \n") ?? .Null
+    let root = parse_yaml_text("schema: motionblood/v1\nvalidation: permissive\nproject: {name: T, settings: {width: 640, height: 360, fps: 30, duration: 1s}}\ndefault_composition: nope\ncompositions:\n  - id: main\n    layers: [{id: l, objects: [{id: a, type: rect, bogus_key: 1}]}] \n") ?? .Null
     let (_p, diags) = provide { std.sys.Host } { compile_project(root, ".", Map.new()) }
     let has_e009 = false
     let has_w001 = false

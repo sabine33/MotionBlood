@@ -1,7 +1,7 @@
 # Contributing to MotionBlood
 
 Thanks for helping improve MotionBlood! This repository contains the
-MotionBlood engine (CLI: `motionboood`) written in Blood.
+MotionBlood engine (CLI: `motionblood`) written in Blood.
 
 ## Development setup
 
@@ -13,33 +13,33 @@ MotionBlood engine (CLI: `motionboood`) written in Blood.
 ```bash
 blood pkg fetch
 blood test
-blood build -o motionboood
-./motionboood doctor
+blood build -o motionblood
+./motionblood doctor
 ```
 
 ## Before opening a pull request
 
 ```bash
 blood test
-blood build -o motionboood
-for f in examples/*/video.yaml skills/motionboood-video/references/full-schema-example.yaml; do
-  ./motionboood check "$f" && ./motionboood lint "$f" --strict
+blood build -o motionblood
+for f in examples/*/video.yaml skills/motionblood-video/references/full-schema-example.yaml; do
+  ./motionblood check "$f" && ./motionblood lint "$f" --strict
 done
 ```
 
 - Add or update tests under `test "..."` blocks in the relevant `.blood` file
   when changing compiler/rendering behaviour.
-- Keep strict schema compatibility: `schema: motionrust/v1` only. New
+- Keep strict schema compatibility: `schema: motionblood/v1` only. New
   diagnostics should use the existing `E###`/`W###`/`MB###` conventions.
-- Update `README.md`, `CHANGELOG.md` and `skills/motionboood-video/` when you
+- Update `README.md`, `CHANGELOG.md` and `skills/motionblood-video/` when you
   change CLI flags, supported schema fields, effects or limits.
-- Do not commit the built `motionboood` binary or generated `output/` frames
+- Do not commit the built `motionblood` binary or generated `output/` frames
   (already ignored by `.gitignore`).
 
 ## Reporting bugs
 
 Include:
-- MotionBlood version (`motionboood doctor`) and Blood version (`blood --version`);
+- MotionBlood version (`motionblood doctor`) and Blood version (`blood --version`);
 - a minimal `video.yaml` that reproduces the issue;
 - the exact command and full output/diagnostics;
 - expected vs actual result (attach a small frame if visual).

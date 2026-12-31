@@ -1,4 +1,4 @@
-namespace motionboood
+namespace motionblood
 
 // Owned YAML value tree. MotionScript files are parsed once into YVal, then
 // compiled into typed structs (model.blood). Unknown `${var}` placeholders and

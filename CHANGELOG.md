@@ -6,10 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [1.0.0] — 2026-12-31
 
-First production release of the MotionBlood engine (CLI: `motionboood`).
+First production release of the MotionBlood engine (CLI: `motionblood`).
 
 ### Added
-- Deterministic CPU MotionScript renderer in Blood (`schema: motionrust/v1`).
+- Deterministic CPU MotionScript renderer in Blood (`schema: motionblood/v1`).
 - 2D object set: rect, rounded-rect, circle, ellipse, line, polygon, star,
   SVG path (full flattening incl. arcs), SVG files, text, image, sprite,
   group, component instances.
@@ -33,15 +33,15 @@ First production release of the MotionBlood engine (CLI: `motionboood`).
 - CLI: `check`, `info`, `assets`, `frame`, `render`, `snapshot`, `lint`,
   `doctor`, `docs`; strict/permissive validation overrides; PNG/JPEG/PPM
   output; ffmpeg MP4 encoding with pinned frame count.
-- Complete AI-agent skill (`skills/motionboood-video`) with workflow,
+- Complete AI-agent skill (`skills/motionblood-video`) with workflow,
   cheatsheet, cookbook, troubleshooting, 3D guide and full-schema sample.
 - Bundled examples: demo, timeline, full-schema, native-3d, 2D solar system,
   walking man, Motu/Patlu 2D and 3D.
 - GitHub Actions CI (Blood install, tests, build, example check/lint).
 
 ### Changed
-- Schema handling accepts **only** `motionrust/v1`; the legacy `v1.0` alias
-  was removed from both MotionRust engines and MotionBlood.
+- Schema handling accepts **only** `motionblood/v1`; a single v1 schema with
+  no legacy aliases.
 - Text without explicit `size:` now receives a measured intrinsic box so
   centering/alignment anchors work as expected.
 - `--strict` / `--permissive` now actually override the project validation

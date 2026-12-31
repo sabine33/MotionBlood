@@ -1,7 +1,7 @@
-schema: "motionrust/v1"
+schema: "motionblood/v1"
 validation: "strict"
 project:
-  name: "The Walking Man - MotionBoood"
+  name: "The Walking Man - MotionBlood"
   settings:
     width: 854
     height: 480

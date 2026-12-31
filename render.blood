@@ -1,4 +1,4 @@
-namespace motionboood
+namespace motionblood
 
 // Deterministic CPU rasterizer, speed-first:
 //  - shapes become polygons once per object per frame, then scanline-filled
@@ -2343,7 +2343,7 @@ test "stored png encoder emits valid chunks" {
 }
 
 test "renders a compiled mini project" {
-    let root = parse_yaml_text("schema: motionrust/v1\nproject: {name: T, settings: {width: 64, height: 48, fps: 30, duration: 2s, background: \"#000000\"}}\ncompositions:\n  - id: main\n    layers:\n      - id: l\n        objects:\n          - id: box\n            type: rect\n            position: [10, 10]\n            size: [20, 20]\n            style: {fill: \"#ff0000\"}\n            animations: [{property: x, from: 10, to: 30, start: 0s, duration: 2s, easing: linear}]\n          - {id: cap, type: text, text: \"HI\", position: [4, 36], style: {font_size: 8, color: \"#ffffff\"}}\n") ?? .Null
+    let root = parse_yaml_text("schema: motionblood/v1\nproject: {name: T, settings: {width: 64, height: 48, fps: 30, duration: 2s, background: \"#000000\"}}\ncompositions:\n  - id: main\n    layers:\n      - id: l\n        objects:\n          - id: box\n            type: rect\n            position: [10, 10]\n            size: [20, 20]\n            style: {fill: \"#ff0000\"}\n            animations: [{property: x, from: 10, to: 30, start: 0s, duration: 2s, easing: linear}]\n          - {id: cap, type: text, text: \"HI\", position: [4, 36], style: {font_size: 8, color: \"#ffffff\"}}\n") ?? .Null
     let (p, _diags) = provide { std.sys.Host } { compile_project(root, ".", Map.new()) }
     let c0 = ImgCtx {}
     let (f0, _c) = provide { std.sys.Host } { render_frame(p.clone(), 0.0, "", "", c0) }

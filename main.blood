@@ -1,7 +1,7 @@
-namespace motionboood
+namespace motionblood
 
-// MotionBoood CLI: a MotionRust-compatible (motionrust/v1) YAML -> video
-// command line. Verbs mirror `motionrust check|info|assets|frame|render|
+// MotionBlood CLI: MotionScript (motionblood/v1) YAML -> video
+// command line. Verbs mirror `motionblood check|info|assets|frame|render|
 // snapshot|lint|doctor|docs`.
 
 pub const VERSION: str = "1.0.0"
@@ -370,17 +370,17 @@ pub fn color_hex(c: (u8, u8, u8, f64)) -> str {
 }
 
 pub fn usage_text() -> str {
-    let s = "MotionBoood ${VERSION} — MotionScript (motionrust/v1) YAML -> video, written in Blood\n"
+    let s = "MotionBlood ${VERSION} — MotionScript (motionblood/v1) YAML -> video, written in Blood\n"
     s = "${s}Usage:\n"
-    s = "${s}  motionboood check    PROJECT [--var k=v ...] [--strict|--permissive]\n"
-    s = "${s}  motionboood info     PROJECT [--var k=v ...]\n"
-    s = "${s}  motionboood assets   PROJECT [--var k=v ...]\n"
-    s = "${s}  motionboood frame    PROJECT [--time 1.5s] [--composition ID|--timeline ID] [--format png|jpg|ppm] [--output out.png]\n"
-    s = "${s}  motionboood render   PROJECT [--output DIR] [--mp4] [--format png|ppm|jpg] [--composition ID|--timeline ID] [--var k=v ...]\n"
-    s = "${s}  motionboood snapshot PROJECT [--at \"0,1.5s,3s\" | --range 0s,4s --samples N] [--format png|jpg] [--output DIR] [--composition ID|--timeline ID]\n"
-    s = "${s}  motionboood lint     PROJECT [--strict] [--json] [--var k=v ...]\n"
-    s = "${s}  motionboood doctor   [PROJECT]\n"
-    s = "${s}  motionboood docs     [schema|objects|effects|expressions|variables|camera|3d|lint|cli]\n"
+    s = "${s}  motionblood check    PROJECT [--var k=v ...] [--strict|--permissive]\n"
+    s = "${s}  motionblood info     PROJECT [--var k=v ...]\n"
+    s = "${s}  motionblood assets   PROJECT [--var k=v ...]\n"
+    s = "${s}  motionblood frame    PROJECT [--time 1.5s] [--composition ID|--timeline ID] [--format png|jpg|ppm] [--output out.png]\n"
+    s = "${s}  motionblood render   PROJECT [--output DIR] [--mp4] [--format png|ppm|jpg] [--composition ID|--timeline ID] [--var k=v ...]\n"
+    s = "${s}  motionblood snapshot PROJECT [--at \"0,1.5s,3s\" | --range 0s,4s --samples N] [--format png|jpg] [--output DIR] [--composition ID|--timeline ID]\n"
+    s = "${s}  motionblood lint     PROJECT [--strict] [--json] [--var k=v ...]\n"
+    s = "${s}  motionblood doctor   [PROJECT]\n"
+    s = "${s}  motionblood docs     [schema|objects|effects|expressions|variables|camera|3d|lint|cli]\n"
     s
 }
 
@@ -394,7 +394,7 @@ pub fn docs_text(topic: str) -> str {
         "lint" => "Lint findings:\n  errors: missing_asset missing_clip_composition\n  warnings: sweep_static empty_scene object_offscreen text_overflow\n            clip_overlap zero_length_clip zero_duration_timeline\n  Also prints compiler diagnostics (E001/E002/E090/E110/E111...).\n  --strict fails on warnings; --json prints a JSON array.",
         "objects" => "Objects: rect rounded-rect circle ellipse line polygon star path svg text image sprite group instance mesh light\n  position [x,y] (anchor lands on position), size [w,h] (default 160x100 for shapes;\n  text/image/svg/group/instance auto-size), anchor (default top-left), pivot,\n  rotation, scale, opacity, blend_mode, clip_path, style, effects, animations,\n  children / parent, components + props on type: instance.\n  Animatable: x y position width height size scale rotation opacity fill color stroke stroke_width anchor path.\n  Styles: fill, gradient {type: linear|radial, from,to,center,radius,spread,stops}, pattern {type: checker|stripes,...},\n  stroke, stroke_width, dash, dash_offset, cap, join, strokes, font_size, color, align,\n  letter_spacing, line_height, wrap, max_width. Text uses embedded 8x8 bitmap font.",
         "cli" => "CLI notes:\n  check/info/assets/frame/render/snapshot/lint/doctor/docs are implemented.\n  preview/catalog/add/keyframes and --batch are not implemented -> MB301.\n  --strict/--permissive override the project validation mode (unknown keys error/warn).\n  --format supports png|jpg|ppm for frame, png|ppm|jpg for render, png|jpg|ppm for snapshot.\n  --mp4 runs ffmpeg (libx264/yuv420p) on the rendered frame sequence and writes final.mp4.\n  render --timeline uses work_area start/end; snapshot default times: 0,25%,50%,75%,last frame.",
-        _ => "MotionScript schema (motionrust/v1) - MotionBoood compatible subset:\n  schema: motionrust/v1 (required; only v1 accepted)\n  validation: strict|permissive\n  project: {name, settings: {width, height, fps, duration, background, color.palette, defaults}}\n  variables, includes, assets, fonts, components\n  compositions: [{id, duration, background, camera, effects, layers: [{id, order, opacity, blend_mode, objects}]}]\n  timelines: [{id, duration, work_area, tracks: [{id, clips: [{id, composition, start, duration, ...}]}]}]\n  objects: rect rounded-rect circle ellipse line polygon star path svg text image sprite group instance mesh light\n  animations: tween | keyframes | expression | presets (fade-in fade-out slide-in-* pop-in pulse spin bounce-in shake)\n  easings: linear ease-in/out/in-out(+cubic) ease-out-back bounce-out smoothstep cubic-bezier(..) step(..) spring/hermite/catmull-rom\n  coordinates: origin top-left, +y down; position places the anchor (default top-left).\n  native 3D: projection: perspective + mesh/light objects (see docs 3d).",
+        _ => "MotionScript schema (motionblood/v1) - MotionBlood v1 subset:\n  schema: motionblood/v1 (required; only v1 accepted)\n  validation: strict|permissive\n  project: {name, settings: {width, height, fps, duration, background, color.palette, defaults}}\n  variables, includes, assets, fonts, components\n  compositions: [{id, duration, background, camera, effects, layers: [{id, order, opacity, blend_mode, objects}]}]\n  timelines: [{id, duration, work_area, tracks: [{id, clips: [{id, composition, start, duration, ...}]}]}]\n  objects: rect rounded-rect circle ellipse line polygon star path svg text image sprite group instance mesh light\n  animations: tween | keyframes | expression | presets (fade-in fade-out slide-in-* pop-in pulse spin bounce-in shake)\n  easings: linear ease-in/out/in-out(+cubic) ease-out-back bounce-out smoothstep cubic-bezier(..) step(..) spring/hermite/catmull-rom\n  coordinates: origin top-left, +y down; position places the anchor (default top-left).\n  native 3D: projection: perspective + mesh/light objects (see docs 3d).",
     }
 }
 
@@ -655,7 +655,7 @@ pub fn verb_snapshot(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs } fails { s
         return 1u8
     }
     let (_w, _h, fps, dur, cid, tid) = resolve_target(p.clone(), c.clone())
-    let out_dir = if c.output.len() > 0u64 { c.output.clone() } else { join_path(join_path(dir_of(c.project.clone()), ".motionrust"), "snapshots") }
+    let out_dir = if c.output.len() > 0u64 { c.output.clone() } else { join_path(join_path(dir_of(c.project.clone()), ".motionblood"), "snapshots") }
     let _mk = try { std.sys.Fs.make_dir_all(out_dir.clone())? } catch { _ => {} }
     let times = snapshot_times(c.clone(), dur, fps)
     let label = if cid.len() > 0u64 { cid.clone() } else if tid.len() > 0u64 { tid.clone() } else { "timeline".clone() }
@@ -803,7 +803,7 @@ pub fn ffmpeg_ok() -> bool needs { std.sys.Process } {
 }
 
 pub fn verb_doctor(c: Cli) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
-    outln("MotionBoood ${VERSION} (Blood, motionrust/v1 renderer, 2D + native 3D)")?
+    outln("MotionBlood ${VERSION} (Blood, motionblood/v1 renderer, 2D + native 3D)")?
     outln("  ffmpeg: ${if ffmpeg_ok() { "found" } else { "MISSING (needed for --mp4)" }}")?
     if c.project.len() > 0u64 {
         let (p, diags) = load_project(c.project.clone(), c.vars.clone(), validation_mode(c.clone()))
@@ -839,14 +839,14 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
             return 0u8
         }
         if c.verb == "preview" || c.verb == "catalog" || c.verb == "add" || c.verb == "keyframes" {
-            outln("error MB301: '${c.verb}' is not implemented in MotionBoood v1 (use frame/snapshot/render)")?
+            outln("error MB301: '${c.verb}' is not implemented in MotionBlood v1 (use frame/snapshot/render)")?
             return 1u8
         }
         if c.verb == "doctor" {
             return verb_doctor(c.clone())?
         }
         if c.batch.len() > 0u64 {
-            outln("error MB301: '--batch' is not implemented in MotionBoood v1 (use variables + --var or render rows externally)")?
+            outln("error MB301: '--batch' is not implemented in MotionBlood v1 (use variables + --var or render rows externally)")?
             return 1u8
         }
         if c.project.len() == 0u64 {
@@ -870,21 +870,21 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
 }
 
 test "cli parses verbs flags vars" {
-    let c = parse_cli(["motionboood".clone(), "render".clone(), "v.yaml".clone(), "--mp4".clone(), "--var".clone(), "title=Hi".clone(), "--output".clone(), "out".clone()])
+    let c = parse_cli(["motionblood".clone(), "render".clone(), "v.yaml".clone(), "--mp4".clone(), "--var".clone(), "title=Hi".clone(), "--output".clone(), "out".clone()])
     assert c.verb == "render" && c.project == "v.yaml" && c.mp4
     assert (c.vars.lookup("title") ?? "") == "Hi"
     assert c.output == "out"
 }
 
 test "cli validates flags, formats and target errors" {
-    let c = parse_cli(["motionboood".clone(), "check".clone(), "v.yaml".clone(), "--strict".clone(), "--permissive".clone()])
+    let c = parse_cli(["motionblood".clone(), "check".clone(), "v.yaml".clone(), "--strict".clone(), "--permissive".clone()])
     assert c.strict && c.permissive && validation_mode(c.clone()) == ""
     assert format_valid("png".clone()) && format_valid("jpg".clone()) && format_valid("ppm".clone())
     assert !format_valid("gif".clone())
     assert format_ext("jpeg".clone()) == "jpg"
     assert format_ext("ppm".clone()) == "ppm"
-    let c2 = parse_cli(["motionboood".clone(), "render".clone(), "v.yaml".clone(), "--batch".clone(), "rows.json".clone()])
+    let c2 = parse_cli(["motionblood".clone(), "render".clone(), "v.yaml".clone(), "--batch".clone(), "rows.json".clone()])
     assert c2.batch == "rows.json"
-    let c3 = parse_cli(["motionboood".clone(), "check".clone(), "v.yaml".clone(), "--bogus".clone()])
+    let c3 = parse_cli(["motionblood".clone(), "check".clone(), "v.yaml".clone(), "--bogus".clone()])
     assert c3.unknown == "--bogus"
 }

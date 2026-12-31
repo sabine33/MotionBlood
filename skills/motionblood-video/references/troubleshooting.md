@@ -1,7 +1,7 @@
-# MotionBoood troubleshooting
+# MotionBlood troubleshooting
 
 Look up the diagnostic code or symptom, apply the fix once, re-run
-`motionboood check` (fast) — avoid guess-and-retest loops.
+`motionblood check` (fast) — avoid guess-and-retest loops.
 
 ## 1. Diagnostic codes
 
@@ -9,9 +9,9 @@ Look up the diagnostic code or symptom, apply the fix once, re-run
 
 | code | message / cause | fix |
 | --- | --- | --- |
-| `E000` | cannot read project file / YAML parse failure / cannot read include | check path relative to project dir; fix YAML indentation/tabs/quotes; `motionboood info` shows parse failure |
+| `E000` | cannot read project file / YAML parse failure / cannot read include | check path relative to project dir; fix YAML indentation/tabs/quotes; `motionblood info` shows parse failure |
 | `E001` | unknown key `'X'` in `<where>` (strict validation) | remove/rename the key to the allowed schema (see `cheatsheet.md` allowed-key lists), or use `validation: permissive` / `--permissive` while iterating. Common offenders: static `x`/`y`/`width`/`height` on objects (use `position`/`size`), `color.palette` typos, keys inside `light:`/`mesh:`? (those are not key-checked — E001 is for root/project/settings/color/composition/layer/object/style/animation/camera/timeline/track/clip) |
-| `E002` | schema must be `motionrust/v1` (got `'...'`) | use exactly `schema: motionrust/v1` — v1.0/v2/other names are rejected (dual schema alias removed) |
+| `E002` | schema must be `motionblood/v1` (got `'...'`) | use exactly `schema: motionblood/v1` — v1.0/v2/other names are rejected (dual schema alias removed) |
 | `E003` | `project.name` is required and non-empty | add `project: {name: "..."}` |
 | `E004` | settings width/height <= 0, OR `compositions:` missing/empty | set positive width/height; provide ≥ 1 composition |
 | `E005` | composition declares `file:` but no layers could be loaded | check path relative to project dir; file must contain a composition/layers/objects map |
@@ -26,7 +26,7 @@ Look up the diagnostic code or symptom, apply the fix once, re-run
 | `E091` | effect without `type` | add `type:` to every effect entry |
 | `E110` | unknown variable `'name'` | declare under `variables:` or pass `--var name=value`; escape literal with `$${name}` |
 | `E111` | camera zoom must be > 0 | use positive `camera.zoom` (or tween/keyframes to > 0) |
-| `MB301` (CLI) | verb/flag not implemented | `preview`, `catalog`, `add`, `keyframes`, `--batch` are not in MotionBoood v1; use `snapshot`/`frame`/`render`; loop variants with `--var` externally |
+| `MB301` (CLI) | verb/flag not implemented | `preview`, `catalog`, `add`, `keyframes`, `--batch` are not in MotionBlood v1; use `snapshot`/`frame`/`render`; loop variants with `--var` externally |
 
 ### Warnings (exit 0; `lint --strict` treats lint warnings as failure)
 
@@ -36,7 +36,7 @@ Look up the diagnostic code or symptom, apply the fix once, re-run
 | `W031` | object `parent:` id not found in layer; treated as root | fix parent id or use `children:` nesting |
 | `W090` | unknown effect type (skipped at render) | check spelling (`gaussian_blur`, `vignette`, ...) |
 | `MB114` | mesh primitive unsupported (not sphere/box/plane/ring/disc/cylinder/cone/torus and no inline vertices/faces) or mesh/light object without its map block | fix `primitive:`/add `vertices`+`faces`; note `light:` and `mesh:` blocks themselves are not strict-key-checked but must be maps |
-| `MB201` | `characters:` / `physics:` / composition `audio_react:` declared, ignored | MotionBoood v1 does not support rigs, physics, audio-reactive scenes; remove or accept that they are skipped while 2D/3D renders |
+| `MB201` | `characters:` / `physics:` / composition `audio_react:` declared, ignored | MotionBlood v1 does not support rigs, physics, audio-reactive scenes; remove or accept that they are skipped while 2D/3D renders |
 
 ### CLI errors (non-diagnostic)
 
@@ -49,16 +49,16 @@ Look up the diagnostic code or symptom, apply the fix once, re-run
 | `--strict and --permissive are mutually exclusive` | pick one |
 | `unknown option '--x'` | typo/flag not supported; `--quality`/`--speed` are accepted no-ops |
 | `error: no project file given` | pass PROJECT path |
-| `error: ffmpeg MP4 encode failed (is ffmpeg on PATH?)` | install ffmpeg (libx264); `motionboood doctor` checks it |
+| `error: ffmpeg MP4 encode failed (is ffmpeg on PATH?)` | install ffmpeg (libx264); `motionblood doctor` checks it |
 | `cannot read project file` with `--batch`/`keyframes` | those verbs/flags are `MB301` — use supported verbs |
 
 ## 2. Lint findings
 
-`motionboood lint PROJECT [--json] [--strict] [--var ...]`.
+`motionblood lint PROJECT [--json] [--strict] [--var ...]`.
 
 | code | severity | meaning | fix |
 | --- | --- | --- | --- |
-| `missing_asset` | error | declared asset `src` does not exist relative to project dir | fix path / create file; `motionboood assets` shows `(MISSING)` |
+| `missing_asset` | error | declared asset `src` does not exist relative to project dir | fix path / create file; `motionblood assets` shows `(MISSING)` |
 | `missing_clip_composition` | error | timeline clip `composition:` references unknown id | fix id or add composition |
 | `sweep_static` | warning | composition duration ≥ 3s and no animations and no camera | add motion or ignore |
 | `empty_scene` | warning | composition has no visible non-group objects | add drawable objects (or ignore intentional empty comp) |
@@ -68,7 +68,7 @@ Look up the diagnostic code or symptom, apply the fix once, re-run
 | `zero_length_clip` | warning | clip duration ≤ 0 | set positive `duration` or `end > start` |
 | `zero_duration_timeline` | warning | timeline has no clips | add clips or ignore |
 
-Lint does NOT implement MotionRust's title-safe / contrast / WCAG audits.
+Lint does NOT implement full title-safe / contrast / WCAG audits.
 `--strict` returns non-zero if warnings exist; default only fails on errors.
 Compiler warnings (`MB201`, `W001`, ...) also appear as lint findings.
 
@@ -134,8 +134,8 @@ PY
 * Multiple animations on the same property run in order, later entries
   overwrite earlier ones for `replace` (base state is re-derived each frame,
   not the previous animation's output except through accumulation rules).
-* Group `scale` scales children's positions too (different from MotionRust);
-  camera zoom/pan is the safe way to move a whole scene.
+* Group `scale` scales children's positions too; camera zoom/pan is the safe
+  way to move a whole scene.
 
 ## 5. Effect gotchas
 
@@ -188,7 +188,7 @@ PY
 
 ## 7. Validation / schema gotchas
 
-* Only `schema: motionrust/v1` is accepted; `v1.0` alias is gone (`E002`).
+* Only `schema: motionblood/v1` is accepted; `v1.0` alias is gone (`E002`).
 * Unknown keys are errors under strict (`E001`); use `--permissive` or
   `validation: permissive` to get `W001` instead while prototyping.
   Key lists are checked at root/project/settings/color/composition/layer/
@@ -216,11 +216,11 @@ PY
 
 ## 8. CLI / environment gotchas
 
-* `motionboood` binary must be built from repo (`blood build -o motionboood`);
+* `motionblood` binary must be built from repo (`blood build -o motionblood`);
   `blood` toolchain must be on PATH to rebuild (`~/.local/bin`).
 * `--format` values are validated; `frame` default output name follows
   format (`frame.jpg`/`frame.ppm`/`frame.png`) unless `--output` given.
-* `snapshot` default output dir is `<project>/.motionrust/snapshots`;
+* `snapshot` default output dir is `<project>/.motionblood/snapshots`;
   labels are composition id or timeline id.
 * `render --timeline` with `work_area` renders only work area; fps frames
   count rounded `(end-start)*fps` min 1. Output always starts `frame_000000`.
@@ -229,10 +229,10 @@ PY
 * `--batch`/`preview`/`catalog`/`add`/`keyframes` are deliberately `MB301`.
 * `--var` values are substituted textually into string scalars, including
   expressions/colours; quote values carefully in shell.
-* Upstream MotionRust `full-schema` sample compiles with only `MB201`
-  warnings (characters/physics/audio_react skipped); 3D solar-system
-  renders via `three.blood`, `graphics-typography` compiles/renders 2D
-  (font assets ignored; bitmap font metrics differ).
+* Projects that declare `characters`/`physics`/`audio_react` compile with only
+  `MB201` warnings (unsupported blocks skipped); 2D and 3D content still
+  renders. Font assets are ignored geometrically because all text uses the
+  embedded bitmap font.
 
 ## 9. Performance notes
 
@@ -243,4 +243,4 @@ PY
   per process; gradients/patterns evaluate only inside filled spans.
 * Prefer flattening many small shapes into `path` only if shape count hurts;
   particles as circles are fast; 3D sphere segment counts 48×24 are plenty,
-  solar-system upstream uses ~48–64 segments and ~200 ms/frame at 1280×720.
+  mid-complexity 3D scenes use ~48–64 segments and ~150–250 ms/frame at 1280×720.

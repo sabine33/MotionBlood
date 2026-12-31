@@ -1,12 +1,12 @@
-namespace motionboood
+namespace motionblood
 
-// Native 3D pass (the part of motionrust/v1 MotionBoood v1 originally
-// skipped): procedural primitives (sphere/ring/box/plane/disc/cylinder/
+// Native 3D pass for schema motionblood/v1:
+// procedural primitives (sphere/ring/box/plane/disc/cylinder/
 // cone/torus/inline), procedural materials (sun/earth/mars/bands/noise/
 // rock/rings/solid), point/directional/ambient lights, perspective camera,
 // space sky (precomputed equirect texture), threshold bloom, filmic-ish
 // tone mapping. Z-buffered triangle rasterization in world space; the 2D
-// pass composites screen-space overlays on top, like MotionRust.
+// pass composites screen-space 2D overlays on top.
 
 @derive(Copy)
 pub struct P3 {

@@ -1,9 +1,9 @@
-schema: motionrust/v1
+schema: motionblood/v1
 validation: strict
 default_composition: main
 default_timeline: film
 project:
-  name: "MotionBoood Full Schema Sample"
+  name: "MotionBlood Full Schema Sample"
   settings:
     width: 960
     height: 540
@@ -23,7 +23,7 @@ project:
       opacity: 1
 variables:
   headline: "FULL SCHEMA"
-  subtitle: "MotionBoood supported subset"
+  subtitle: "MotionBlood supported subset"
   accent: "$sky"
 assets:
   tile:

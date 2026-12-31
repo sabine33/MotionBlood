@@ -1,15 +1,15 @@
-# MotionBoood full-schema sample — self-contained, strict-valid,
-# schema motionrust/v1 only. Run:
-#   motionboood check full-schema-example.yaml
-#   motionboood lint  full-schema-example.yaml
-#   motionboood frame full-schema-example.yaml --composition main --time 1.5s --output /tmp/fs.png
+# MotionBlood full-schema sample — self-contained, strict-valid,
+# schema motionblood/v1 only. Run:
+#   motionblood check full-schema-example.yaml
+#   motionblood lint  full-schema-example.yaml
+#   motionblood frame full-schema-example.yaml --composition main --time 1.5s --output /tmp/fs.png
 # The asset-backed variant lives in the repo at examples/full-schema/video.yaml.
-schema: motionrust/v1
+schema: motionblood/v1
 validation: strict
 default_composition: main
 default_timeline: film
 project:
-  name: "MotionBoood Full Schema Sample"
+  name: "MotionBlood Full Schema Sample"
   settings:
     width: 960
     height: 540
@@ -29,7 +29,7 @@ project:
       opacity: 1
 variables:
   headline: "FULL SCHEMA"
-  subtitle: "MotionBoood supported subset"
+  subtitle: "MotionBlood supported subset"
   accent: "$sky"
 components:
   badge:
