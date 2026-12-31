@@ -28,6 +28,6 @@
     <text x="72" y="106" fill="#ff5c73" font-size="20" letter-spacing="6">DECLARATIVE YAML · VIDEO-AS-CODE · DETERMINISTIC</text>
     <text x="66" y="208" fill="#f8fafc" font-size="92" font-weight="700" letter-spacing="2">Motion<tspan fill="#ff2442">Blood</tspan></text>
     <text x="72" y="262" fill="#ffd6dc" font-size="24">Turn version-controlled YAML specs into deterministic MP4s at native Blood speed.</text>
-    <text x="72" y="312" fill="#ff5c73" font-size="19">2D + native 3D · schema motionblood/v1 · single binary · AI-agent skill · v1.0.0</text>
+    <text x="72" y="312" fill="#ff5c73" font-size="19">Fast video rendering engine made with Blood · 2D + native 3D · schema motionblood/v1 · v1.0.0</text>
   </g>
 </svg>

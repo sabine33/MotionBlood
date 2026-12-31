@@ -6,6 +6,8 @@
 
 **Turn version-controlled YAML specs into deterministic MP4s at native Blood speed.**
 
+**Also a fast video rendering engine made with Blood** — 2D motion graphics, VFX, timelines and native 3D, GPU-free.
+
 [![Release](https://img.shields.io/github/v/release/sabine33/MotionBlood?color=ff2442&label=release)](https://github.com/sabine33/MotionBlood/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/sabine33/MotionBlood/ci.yml?branch=main&color=ff2442)](https://github.com/sabine33/MotionBlood/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-ff2442.svg)](LICENSE)

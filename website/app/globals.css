@@ -91,7 +91,8 @@ h1.hero-title span { color: var(--red); }
 .hero-meta b { color: var(--red-2); font-weight: 400; }
 
 /* install box */
-.install {
+.hero-grid > *, .grid-2 > *, .grid-3 > *, .detail-grid > *, .steps > * { min-width: 0; }
+.install { min-width: 0;
   border: 1px solid var(--line-strong);
   background: linear-gradient(180deg, rgba(255,36,66,.1), rgba(18,5,10,.92) 34%);
   border-radius: var(--radius);
@@ -105,7 +106,8 @@ h1.hero-title span { color: var(--red); }
 .install-tab { border: 1px solid var(--line); background: rgba(255,36,66,.04); color: var(--muted); border-radius: 999px; padding: 6px 12px; font-family: var(--font-mono); font-size: 12px; cursor: pointer; }
 .install-tab.active { background: var(--red); color: #150206; border-color: var(--red); font-weight: 700; }
 .install-cmd { display: flex; align-items: center; gap: 10px; background: #070104; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-family: var(--font-mono); font-size: 13px; color: var(--pink); overflow-x: auto; white-space: nowrap; }
-.install-cmd span.prompt { color: var(--red); }
+.install-cmd > span:not(.prompt) { flex: 1 1 auto; min-width: 0; overflow-x: auto; }
+.install-cmd span.prompt { color: var(--red); flex: 0 0 auto; }
 .copy-btn { border: 1px solid var(--line); background: rgba(255,36,66,.08); color: var(--pink); font-family: var(--font-mono); font-size: 11px; padding: 7px 10px; border-radius: 9px; cursor: pointer; flex: 0 0 auto; }
 .copy-btn:hover { border-color: var(--red); color: #fff; }
 .install-hero { margin-bottom: 20px; }
@@ -206,12 +208,16 @@ footer { border-top: 1px solid var(--line); padding: 40px 0 34px; color: var(--m
 }
 @media (max-width: 680px) {
   body { font-size: 16px; }
+  .hero-title { font-size: 33px; }
+  .hero-sub, .hero-tag { max-width: 100%; }
+  .install { padding: 14px; }
+  .wrap { padding: 0 18px; }
   .hero { padding-top: 40px; }
   .grid-3, .grid-2, .steps, .showcase-grid { grid-template-columns: 1fr; }
   .showcase-card.wide { grid-column: span 1; }
   .section-head { flex-direction: column; align-items: flex-start; }
   .footer-grid { grid-template-columns: 1fr; }
-  .install-cmd { font-size: 12px; }
+  .install-cmd { font-size: 10.5px; padding: 10px 11px; }
 }
 
 .install-final { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 28px; align-items: center; }
