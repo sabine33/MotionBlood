@@ -16,11 +16,11 @@
 [![AI Agent Skill](https://img.shields.io/badge/AI%20agent%20skill-motionblood--video-ff2442.svg)](https://github.com/sabine33/motionblood-video)
 [![Website](https://img.shields.io/badge/website-motionblood.vercel.app-ff2442.svg)](https://motionblood.vercel.app)
 
-### ▶ [Watch the 30-second intro film](examples/intro/intro.mp4)
+### ▶ Watch the 30-second intro film
 
-<a href="examples/intro/intro.mp4"><img src="docs/assets/intro-poster.jpg" alt="MotionBlood 30-second intro film — play video" width="86%"></a>
+https://github.com/user-attachments/assets/c712e2f8-7b04-4e8f-81a4-fa13d5589e80
 
-<sub>30s · horizontal 1280×720 · authored in one YAML file · rendered by MotionBlood itself · Speechify voiceover + original SFX/VFX</sub>
+<sub>30s · horizontal 1280×720 · authored in one YAML file · rendered by MotionBlood itself · Speechify voiceover + original SFX/VFX · <a href="examples/intro/intro.mp4">MP4 file</a></sub>
 
 </div>
 
