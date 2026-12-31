@@ -14,6 +14,7 @@
 [![Schema](https://img.shields.io/badge/schema-motionblood%2Fv1-ff2442.svg)](#schema--compatibility)
 [![Blood](https://img.shields.io/badge/Blood-0.0.25%2B-ff5c73.svg)](https://github.com/anomalyco/blood)
 [![AI Agent Skill](https://img.shields.io/badge/AI%20agent%20skill-motionblood--video-ff2442.svg)](https://github.com/sabine33/motionblood-video)
+[![Website](https://img.shields.io/badge/website-motionblood.vercel.app-ff2442.svg)](https://motionblood.vercel.app)
 
 ### ▶ [Watch the 30-second intro film](examples/intro/intro.mp4)
 
@@ -61,6 +62,23 @@ wrote out/final.mp4
 - **One schema, strict diagnostics.** `motionblood/v1` across 2D, VFX,
   timelines, camera and native 3D, with strict validation, permissive mode and
   actionable `E###` / `MB###` diagnostics.
+
+## MotionBlood vs HyperFrames vs Remotion
+
+| | **MotionBlood** | **HyperFrames** | **Remotion** |
+| --- | --- | --- | --- |
+| **Authoring model** | Declarative YAML (`schema: motionblood/v1`) — video-as-code | HTML + CSS + JS timelines (GSAP) | React / TypeScript components |
+| **Engine** | Native CPU rasterizer + native 3D pass written in **Blood** | HTML rendered frame-by-frame in a headless browser (Chromium), FFmpeg encode | React rendered frame-by-frame in headless Chromium, FFmpeg encode |
+| **Runtime dependencies** | Single `motionblood` binary (+ `ffmpeg` for MP4) | Node.js + browser + FFmpeg | Node.js + Chromium + FFmpeg |
+| **GPU / browser required** | No GPU, no browser, no Node runtime | Headless browser required | Headless browser required |
+| **Native 3D** | Built in: perspective camera, procedural meshes/materials, lights, starfield sky, bloom, filmic tonemap | Via HTML / WebGL / Three.js inside the page | Via Three.js / WebGL React components |
+| **Performance profile** | ~10–22 ms/frame at 640×360 on a 2-core CPU; fast PPM → MP4 path | Browser launch + per-frame seek/capture overhead | Browser launch + per-frame React render/capture overhead |
+| **Determinism** | Deterministic CPU evaluation & rasterization | Deterministic paused-timeline frame seeking | Deterministic frame-based rendering |
+| **AI-agent workflow** | Installable [`motionblood-video` skill](https://github.com/sabine33/motionblood-video) with cheatsheet, cookbook, 3D guide, diagnostics | Agent skill + CLI | Agent guidance / TypeScript docs |
+| **Templates / reuse** | YAML components, variables, `includes:` | HTML sub-compositions, registry blocks | React components & props |
+| **License** | **MIT** | Apache-2.0 | Remotion License (company license for larger teams) |
+
+**When to pick MotionBlood:** you want version-controlled YAML, deterministic CPU rendering, native 3D, a fast single binary and an MIT-licensed engine that AI agents can drive end-to-end.
 
 ## Showcase
 
@@ -196,11 +214,11 @@ motionblood docs     [schema|objects|effects|expressions|variables|camera|3d|lin
 
 ## Website
 
-A full dynamic Next.js site lives in [`website/`](website/README.md): red-focused
-landing page with the skill install as the primary hero action, the 30-second
-intro film, searchable Made with MotionBlood examples, tutorial pages, docs,
-sitemap, robots, JSON-LD and dynamic Open Graph image. See
-[`website/README.md`](website/README.md) for `vercel deploy`.
+Live at **[motionblood.vercel.app](https://motionblood.vercel.app)** — a dynamic
+Next.js site featuring the AI-skill install as the primary hero action, the
+30-second intro film, searchable Made with MotionBlood examples, tutorial
+pages, docs, sitemap, robots, JSON-LD and dynamic Open Graph image. The site
+source lives in a separate private repository and deploys to Vercel via CI/CD.
 
 ## Full AI-agent skill
 
@@ -330,6 +348,10 @@ prefix-sum O(n), and image assets decode once per process.
 Issues and focused pull requests are welcome — see
 [`CONTRIBUTING.md`](CONTRIBUTING.md). Run `blood test`, `blood build -o motionblood`,
 and `motionblood check`/`lint` on examples before opening a PR.
+
+## Author
+
+MotionBlood is created and maintained by **Sabin Khanal** ([@sabine33](https://github.com/sabine33)).
 
 ## Credits & license
 
